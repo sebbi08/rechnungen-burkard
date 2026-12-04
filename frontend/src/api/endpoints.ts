@@ -286,6 +286,46 @@ export async function fetchGraveStatus(year: number, half: number): Promise<Grav
   return (await getJson<{ value: GraveStatusRow[] }>(url)).value;
 }
 
+/** Where a grave of the search belongs: the first that applies. */
+export type GravePlace = "due" | "notDue" | "ended" | "cooperative" | "deleted";
+
+/** An invoice the search term named, found on a hit's grave. */
+export interface MatchedInvoice {
+  Id: number;
+  RootId: number;
+  InvoiceNumber: string;
+  PeriodYear: number;
+  PeriodHalf: number;
+  Paid: boolean;
+}
+
+/** A hit of the grave search: the overview's columns, where the grave belongs
+ *  and what is open on it, whatever the half-year. */
+export interface GraveSearchRow extends Omit<GraveStatusRow, "PaidCount"> {
+  Place: GravePlace;
+  /** ISO date-time; set for a deleted grave. */
+  DeletedAt: string | null;
+  MatchedInvoices: MatchedInvoice[];
+}
+
+export interface GraveSearchAnswer {
+  value: GraveSearchRow[];
+  /** Numbers of the term that are ordinary invoices, no grave's. */
+  NonGraveInvoices: { Id: number; RootId: number; InvoiceNumber: string }[];
+  /** Numbers of the term that exist nowhere. */
+  UnknownNumbers: string[];
+}
+
+/** Searches every grave; `year` and `half` say what "due" refers to. */
+export async function searchGraves(
+  term: string,
+  year: number,
+  half: number,
+): Promise<GraveSearchAnswer> {
+  const url = `/odata/GraveSearch?term=${encodeURIComponent(term)}&year=${year}&half=${half}`;
+  return getJson<GraveSearchAnswer>(url);
+}
+
 /** One cooperative grave in the cooperative list. */
 export interface CooperativeGraveRow {
   Id: number;

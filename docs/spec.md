@@ -166,10 +166,11 @@ recipients, then listing it and searching it by column.
    number, field number, site name, cemetery, position, start month, one item with count,
    and one to four recipients, **Then** the grave is stored with a creation date
    and is searchable. Saving without an end month is allowed.
-2. **Given** the user fills the search of a column of the grave overview,
-   **When** they enter a grave number, field number, site name, month, or a
-   recipient's name or address, or pick a cemetery, **Then** only matching graves
-   are listed.
+2. **Given** the grave page, **When** the user types a grave number, field
+   number, site name, month, a recipient's name or address, or an invoice number
+   into the search field, **Then** the matching graves are listed whatever
+   their place (due, not due, ended, cooperative, deleted), each saying where it
+   belongs; and when they pick a cemetery, only that cemetery's graves remain.
 3. **Given** a new grave that has not been saved yet, **When** the user adds items
    and recipients, **Then** they are stored together with the grave on save.
 4. **Given** an item without a default price, **When** the user enters a price for
@@ -856,17 +857,44 @@ it holds.
   worked out per rate from that share. The percentage MUST be shown to at most
   two decimals, so three recipients each read 33,33 %.
 - **FR-023**: The system MUST record a creation date for each grave.
-- **FR-024**: The grave overview MUST offer a search per column (FR-068c): text
-  fields for the grave number, the site name, the field number, the start and
-  end month (as shown, `MM/yyyy`) and the recipients, a select for the
-  cemetery (among those in the settings), and selects for the invoicing status
-  (open or invoiced) and the payment status (FR-077). The recipients search
-  MUST look in the names and addresses of all of the grave's recipients. The
-  list is filtered in the browser, folding case including umlauts. The overview
-  lists the graves the business bills: a cooperative grave MUST NOT appear in
-  it, only in the list of its own (FR-024a); nor MUST a deleted grave (FR-018e),
-  even one that was invoiced before it was deleted. The graves an item bills
-  (the item dialog) leave deleted graves out as well.
+- **FR-024**: The grave page MUST offer one search field, "Gräber durchsuchen",
+  above its list, visible on a phone too and with a button that clears it. With
+  the field empty the page MUST be the overview of the selected half-year: the
+  graves the business bills, with selects for the cemetery (among those in the
+  settings), the invoicing status (open or invoiced) and the payment status
+  (FR-077). A cooperative grave MUST NOT appear in the overview, only in the
+  list of its own (FR-024a); nor MUST a deleted grave (FR-018e), even one that
+  was invoiced before it was deleted. The graves an item bills (the item
+  dialog) leave deleted graves out as well.
+
+  With a word in the field the list MUST show the hits of a search over every
+  grave instead -- due in the selected half-year or not, ended, deleted and
+  cooperative -- while the year and half-year stay. A grave is found by its
+  grave number, site name, field number, cemetery name, contract number, start
+  or end month (as shown, `MM/yyyy`) and the name, address or customer number
+  of any of its recipients; every word of the term must be found in at least
+  one of these, in any order, folding case including umlauts. Each hit MUST say
+  where it belongs, the first that applies: deleted (with the day of deletion),
+  cooperative, due in the selected half-year (with its invoicing status for it,
+  as in the overview), ended (with the month), or not due. Changing the
+  half-year MUST keep the term; a new term MUST start on the first page; the
+  term MUST be kept in the page's URL.
+
+  A term that holds invoice numbers (`2026-0153`, `20260153`, with or without
+  a revision marker or letters glued in front, but not a quote number `A2026-0153`)
+  MUST be a lookup of those invoices: the search shows the grave of each one
+  found, with a line "Rechnung <number> · <half-year> · offen|bezahlt" under its
+  grave number, whatever half-year the invoice is from. A partial number MUST NOT
+  find an invoice. Only when none of the numbers exists does the term count as
+  words. The three selects combine with the search: the invoicing status keeps
+  only hits due in the selected half-year with that status, "unbezahlt" keeps
+  graves with an unpaid invoice of any half-year.
+
+  In the search the payment column MUST show what "mark paid" acts on: "{n}
+  offen" when the grave has open invoices in any half-year, "bezahlt" when it
+  has invoices and none is open, nothing otherwise. A hit offers the row actions
+  of the overview, except that a deleted grave offers neither mark paid nor
+  edit nor delete, and a cooperative grave no delete.
 
 **Half-year grave invoicing**
 
@@ -895,8 +923,11 @@ it holds.
 - **FR-024a**: The system MUST offer a list of the cooperative graves of its own,
   with each grave's number, field, site name, cemetery, contract number,
   recipients and term, ordered by grave number, from which a grave opens in the editor and a new
-  cooperative grave can be created. The list offers the search per column of
-  FR-024 and lists only current and future graves: those with no end, or an end
+  cooperative grave can be created. The list offers a search per column (FR-068c):
+  text fields for the grave number, the site name, the field number, the start
+  and end month (as shown, `MM/yyyy`), the contract number and the recipients
+  (names and addresses of all of the grave's recipients), and a select for the
+  cemetery, filtered in the browser, folding case including umlauts. It lists only current and future graves: those with no end, or an end
   in the current half-year or later, and not deleted (FR-018e); ended and deleted
   graves are kept out of it. A grave's detail page
   opened from this list MUST keep the list marked in the menu and lead back to it

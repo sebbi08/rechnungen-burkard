@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { useDeleteGrave } from "@/composables/useDeleteGrave";
-import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/vue-query";
 import Button from "primevue/button";
 import Card from "primevue/card";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
 import DatePicker from "primevue/datepicker";
+import IconField from "primevue/iconfield";
+import InputIcon from "primevue/inputicon";
+import InputText from "primevue/inputtext";
 import SelectButton from "primevue/selectbutton";
 import Tag from "primevue/tag";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
@@ -17,8 +20,11 @@ import {
   fetchGraveStatus,
   generateGraveInvoices,
   type GraveDetails,
+  type GraveSearchRow,
   type GraveStatusRow,
+  type MatchedInvoice,
   pollJob,
+  searchGraves,
 } from "@/api/endpoints";
 import { ApiError, isTransient } from "@/api/http";
 import { useCemeteriesQuery, useGraveYearRange } from "@/api/queries";
@@ -38,11 +44,10 @@ import { showMessage } from "@/composables/useMessage";
 import { usePageReport } from "@/composables/usePageReport";
 import { downloadBlob, openPdf } from "@/lib/download";
 import { forgetJob, rememberedJob, rememberJob } from "@/lib/followedJob";
-import { formatMonth, type Translate } from "@/lib/format";
+import { formatDeletedDate, formatMonth, type Translate } from "@/lib/format";
 import { generationSummary } from "@/lib/generation";
 import { currentHalfYear, halfYearKey, halfYearText, parseHalfYearKey } from "@/lib/halfYear";
 import { lastPageStart, PAGE_SIZE, PAGINATOR_TEMPLATE } from "@/lib/paging";
-import { matchesWords } from "@/lib/searchWords";
 
 const { t } = useI18n();
 // the same confirmation and refresh as on the grave's page
@@ -63,13 +68,8 @@ const todaysHalfYear = halfYearKey(currentYear, currentHalf);
 // the filters leaves it alone.
 const filters = useColumnFilters({
   period: todaysHalfYear,
-  number: "",
-  site: "",
+  q: "",
   cemetery: "",
-  field: "",
-  start: "",
-  end: "",
-  recipients: "",
   status: "",
   paid: "",
 });
@@ -137,15 +137,9 @@ const statusOptions = computed(() => [
 ]);
 const paidOptions = computed(() => [{ value: "unpaid", label: t("paymentFilterUnpaid") }]);
 
-// the sheet lists every searchable column, the ones a narrow table hides too
+// the selects only: the text columns are searched through the one field above
 const fields = computed<ColumnFilterField[]>(() => [
-  { key: "number", header: t("graveNumber"), kind: "text" },
-  { key: "site", header: t("graveSiteName"), kind: "text" },
   { key: "cemetery", header: t("graveCemetery"), kind: "select", options: cemeteryOptions.value },
-  { key: "field", header: t("graveFieldNumber"), kind: "text" },
-  { key: "start", header: t("startDate"), kind: "text" },
-  { key: "end", header: t("endDate"), kind: "text" },
-  { key: "recipients", header: t("graveRecipients"), kind: "text" },
   { key: "status", header: t("invoicingStatus"), kind: "select", options: statusOptions.value },
   { key: "paid", header: t("paidStatus"), kind: "select", options: paidOptions.value },
 ]);
@@ -154,14 +148,33 @@ function field(key: string): ColumnFilterField {
   return fields.value.find((each) => each.key === key)!;
 }
 
+// A term with a word in it switches the list to the search over every grave;
+// what is left of it after the punctuation the server drops is nothing to search.
+const searchMode = computed(() => /\S/.test(filters.applied.value.q.replace(/[-.,;:()]/g, "")));
+
 // not-yet-invoiced graves first -- the server's order
 const status = useQuery({
   queryKey: ["graves", "status", halfYear],
   queryFn: () => fetchGraveStatus(period.value[0], period.value[1]),
+  enabled: computed(() => !searchMode.value),
 });
+const search = useQuery({
+  queryKey: ["graves", "search", computed(() => filters.applied.value.q), halfYear],
+  queryFn: () => searchGraves(filters.applied.value.q, period.value[0], period.value[1]),
+  enabled: searchMode,
+  placeholderData: keepPreviousData,
+});
+const fetching = computed(() =>
+  searchMode.value ? search.isFetching.value : status.isFetching.value,
+);
+// for the notices of the invoice numbers the search could not place
+const searchAnswer = computed(() => (searchMode.value ? search.data.value : undefined));
+const nonGraveInvoices = computed(() => searchAnswer.value?.NonGraveInvoices ?? []);
+const unknownNumbers = computed(() => searchAnswer.value?.UnknownNumbers ?? []);
+defineExpose({ nonGraveInvoices, unknownNumbers });
 
 // the value the status column shows and the status filter selects
-function statusOf(row: GraveStatusRow): "invoiced" | "open" {
+function statusOf(row: Pick<GraveStatusRow, "Invoiced">): "invoiced" | "open" {
   return row.Invoiced ? "invoiced" : "open";
 }
 const statusTags = computed(() => ({
@@ -179,7 +192,7 @@ const statusTags = computed(() => ({
   },
 }));
 
-const rows = computed(() => {
+const rows = computed<(GraveStatusRow | GraveSearchRow)[]>(() => {
   const applied = filters.applied.value;
   // a select value that is no option counts as "Alle"
   const option = (options: { value: string }[], value: string) =>
@@ -187,28 +200,30 @@ const rows = computed(() => {
   const cemetery = option(cemeteryOptions.value, applied.cemetery);
   const invoicing = option(statusOptions.value, applied.status);
   const paid = option(paidOptions.value, applied.paid);
+  const inCemetery = (row: GraveStatusRow | GraveSearchRow) =>
+    cemetery === undefined || String(row.CemeteryId) === cemetery;
+  if (searchMode.value) {
+    return (search.data.value?.value ?? []).filter(
+      (row) =>
+        inCemetery(row) &&
+        (invoicing === undefined || (row.Place === "due" && statusOf(row) === invoicing)) &&
+        // every half-year's open invoices, what the row's "mark paid" covers
+        (paid === undefined || row.OpenInvoiceCount > 0),
+    );
+  }
   return (status.data.value ?? []).filter(
     (row) =>
-      matchesWords(applied.number, row.GraveNumber) &&
-      matchesWords(applied.site, row.SiteName) &&
-      matchesWords(applied.field, row.FieldNumber) &&
-      matchesWords(applied.start, formatMonth(row.StartDate)) &&
-      matchesWords(applied.end, row.EndDate == null ? null : formatMonth(row.EndDate)) &&
-      matchesWords(
-        applied.recipients,
-        ...row.Recipients.flatMap((recipient) => [recipient.Name, recipient.Address]),
-      ) &&
-      (cemetery === undefined || String(row.CemeteryId) === cemetery) &&
+      inCemetery(row) &&
       (invoicing === undefined || statusOf(row) === invoicing) &&
       (paid === undefined || (row.InvoiceCount > 0 && row.PaidCount < row.InvoiceCount)),
   );
 });
 
-// The half-year's list arrives whole and is searched and filtered here, so the
-// pages are cut from what is left of it.
+// The half-year's list and the search's hits arrive whole and are filtered
+// here, so the pages are cut from what is left of them.
 const first = ref(0);
 // a new search, filter or half-year starts on page one; the half-year at once,
-// since its list is fetched at once too
+// since its list is fetched at once too (the term stays through it)
 watch([filters.applied, halfYear], () => {
   first.value = 0;
 });
@@ -225,10 +240,20 @@ watch(
 const pageReport = usePageReport();
 
 function paymentTag(
-  row: GraveStatusRow,
+  row: GraveStatusRow | GraveSearchRow,
 ): { value: string; severity: "success" | "warn"; label: string } | null {
   if (row.InvoiceCount === 0) {
     return null;
+  }
+  if (!("PaidCount" in row)) {
+    // in the search: what is open on the grave in every half-year
+    return row.OpenInvoiceCount > 0
+      ? {
+          value: t("paymentOpenCount", { n: row.OpenInvoiceCount }),
+          severity: "warn",
+          label: t("paymentUnpaidAnnouncement"),
+        }
+      : { value: t("statusPaid"), severity: "success", label: t("paymentPaidAnnouncement") };
   }
   if (row.PaidCount === row.InvoiceCount) {
     return { value: t("statusPaid"), severity: "success", label: t("paymentPaidAnnouncement") };
@@ -241,6 +266,25 @@ function paymentTag(
     severity: "warn",
     label: t("paymentPartlyPaidAnnouncement"),
   };
+}
+
+// the tag of a hit that is not due in the selected half-year: where it belongs
+function placeTag(row: GraveSearchRow): { value: string; label: string } {
+  const value = {
+    due: "",
+    notDue: t("placeNotDue"),
+    ended: t("placeEnded", { month: formatMonth(row.EndDate) }),
+    cooperative: t("statusCooperative"),
+    deleted: t("placeDeleted", { date: formatDeletedDate(row.DeletedAt) }),
+  }[row.Place];
+  return { value, label: value };
+}
+function matchedInvoiceText(invoice: MatchedInvoice): string {
+  return t("matchedInvoice", {
+    number: invoice.InvoiceNumber,
+    halfYear: halfYearText(invoice.PeriodYear, invoice.PeriodHalf),
+    state: invoice.Paid ? t("statusPaid") : t("statusOpen"),
+  });
 }
 
 const zipping = ref(false);
@@ -414,6 +458,27 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
         />
       </div>
 
+      <IconField class="mb-3 w-full sm:max-w-xl">
+        <InputIcon class="pi pi-search" />
+        <InputText
+          id="gravesSearch"
+          v-model="filters.values.q"
+          type="search"
+          autocomplete="off"
+          class="w-full pr-10"
+          :aria-label="t('graveSearchLabel')"
+          :placeholder="t('graveSearchPlaceholder')"
+        />
+        <InputIcon v-if="filters.values.q" class="!pointer-events-auto">
+          <button
+            type="button"
+            class="pi pi-times cursor-pointer"
+            :aria-label="t('graveSearchClear')"
+            @click="filters.clear('q')"
+          />
+        </InputIcon>
+      </IconField>
+
       <ColumnFilterSheet
         v-model:values="filters.values"
         :fields="fields"
@@ -429,7 +494,7 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
         :rows="PAGE_SIZE"
         :paginator-template="PAGINATOR_TEMPLATE"
         :current-page-report-template="pageReport"
-        :loading="status.isFetching.value"
+        :loading="fetching"
         striped-rows
         filter-display="row"
         :filters="{}"
@@ -446,13 +511,17 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
             >
               {{ data.GraveNumber }}
             </RouterLink>
+            <div
+              v-for="invoice in data.MatchedInvoices ?? []"
+              :key="invoice.Id"
+              class="mt-1 text-sm text-muted-color"
+            >
+              {{ matchedInvoiceText(invoice) }}
+            </div>
             <!-- on a phone the recipients sit under the number instead of in their own column -->
             <div v-if="data.Recipients.length > 0" class="mt-1 sm:hidden">
               <GraveRecipientsCell :recipients="data.Recipients" />
             </div>
-          </template>
-          <template #filter>
-            <ColumnFilterCell v-model="filters.values.number" :field="field('number')" />
           </template>
         </Column>
         <Column
@@ -463,9 +532,6 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
           :show-clear-button="false"
         >
           <template #body="{ data }">{{ data.SiteName || "–" }}</template>
-          <template #filter>
-            <ColumnFilterCell v-model="filters.values.site" :field="field('site')" />
-          </template>
         </Column>
         <Column
           :header="t('graveCemetery')"
@@ -487,9 +553,6 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
           :show-clear-button="false"
         >
           <template #body="{ data }">{{ data.FieldNumber || "–" }}</template>
-          <template #filter>
-            <ColumnFilterCell v-model="filters.values.field" :field="field('field')" />
-          </template>
         </Column>
         <Column
           :header="t('startDate')"
@@ -499,9 +562,6 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
           :show-clear-button="false"
         >
           <template #body="{ data }">{{ formatMonth(data.StartDate) }}</template>
-          <template #filter>
-            <ColumnFilterCell v-model="filters.values.start" :field="field('start')" />
-          </template>
         </Column>
         <Column
           :header="t('endDate')"
@@ -511,9 +571,6 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
           :show-clear-button="false"
         >
           <template #body="{ data }">{{ formatMonth(data.EndDate) || "–" }}</template>
-          <template #filter>
-            <ColumnFilterCell v-model="filters.values.end" :field="field('end')" />
-          </template>
         </Column>
         <Column
           :header="t('graveRecipients')"
@@ -525,13 +582,18 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
           <template #body="{ data }">
             <GraveRecipientsCell :recipients="data.Recipients" />
           </template>
-          <template #filter>
-            <ColumnFilterCell v-model="filters.values.recipients" :field="field('recipients')" />
-          </template>
         </Column>
         <Column :header="t('invoicingStatus')" :show-filter-menu="false" :show-clear-button="false">
           <template #body="{ data }">
             <Tag
+              v-if="data.Place !== undefined && data.Place !== 'due'"
+              :value="placeTag(data).value"
+              severity="secondary"
+              role="img"
+              :aria-label="placeTag(data).label"
+            />
+            <Tag
+              v-else
               :value="statusTags[statusOf(data)].value"
               :severity="statusTags[statusOf(data)].severity"
               :icon="statusTags[statusOf(data)].icon"
@@ -590,6 +652,7 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
               />
               <!-- every half-year's open invoices, not just the one shown -->
               <Button
+                v-if="data.Place !== 'deleted'"
                 v-tooltip.top="t('actionMarkPaid')"
                 icon="pi pi-wallet"
                 text
@@ -600,6 +663,7 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
                 @click="markPaid.start(data.Id, data.GraveNumber)"
               />
               <Button
+                v-if="data.Place !== 'deleted'"
                 v-tooltip.top="t('edit')"
                 icon="pi pi-pencil"
                 text
@@ -609,6 +673,7 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
                 @click="openEditor(data.Id)"
               />
               <Button
+                v-if="data.Place !== 'deleted' && data.Place !== 'cooperative'"
                 v-tooltip.top="t('deleteGrave')"
                 class="hidden sm:inline-flex"
                 icon="pi pi-trash"
