@@ -158,6 +158,23 @@ export async function search(
 }
 
 /**
+ * Searches the grave page through its one field, "Gräber durchsuchen". A term
+ * with a word in it switches the page to the search over every grave, so this
+ * waits for that answer; a term without one -- empty, or only the punctuation
+ * the search drops -- asks the server nothing, and is only typed.
+ */
+export async function searchGraves(page: Page, term: string): Promise<void> {
+  const field = page.getByRole("textbox", { name: "Gräber durchsuchen" });
+  // the page's own test for a word (searchMode in GravesPage.vue)
+  if (!/\S/.test(term.replace(/[-.,;:()]/g, ""))) {
+    await field.fill(term);
+    return;
+  }
+  // the page sends the term trimmed; the "&" keeps "X" from matching "X-00"
+  await search(page, field, term, (url) => url.includes(`/odata/GraveSearch?term=${term.trim()}&`));
+}
+
+/**
  * Searches one column of a list through its filter row cell (or, on a phone,
  * the filter sheet's field), named "{header} durchsuchen". Given `answer`, it
  * waits for the response to the search like `search` does; without it the

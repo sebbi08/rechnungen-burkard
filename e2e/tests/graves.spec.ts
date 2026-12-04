@@ -25,6 +25,7 @@ import {
   rowAction,
   saveEditor,
   searchColumn,
+  searchGraves,
   toasts,
   waitForOverlayOpen,
 } from "../vue";
@@ -76,7 +77,7 @@ function term(
 // other test's generation to finish, so a test has to be allowed longer.
 test.describe.configure({ timeout: 240_000 });
 
-// The overview shows its filter row, through which these tests search it, only
+// The overview shows its filter row, through which these tests pick its selects, only
 // from Tailwind's 2xl on; narrower, the filter sheet stands in (layout.spec.ts).
 // The one test about narrower desktops sets its own widths.
 test.use({ viewport: { width: 1536, height: 720 } });
@@ -227,11 +228,16 @@ function graveRecipientRows(page: Page): Locator {
 }
 
 /** A cooperative grave with one all-year item and no recipient, the way a save
- *  without any stores it; `startDate` and `endDate` as in `term`. */
+ *  without any stores it; `startDate` and `endDate` as in `term`, in the seed
+ *  cemetery unless another is given. */
 async function seedCooperativeGrave(
   page: Page,
   marker: string,
-  { startDate, endDate }: { startDate: string; endDate: string | null },
+  {
+    startDate,
+    endDate,
+    cemeteryId,
+  }: { startDate: string; endDate: string | null; cemeteryId?: number },
 ): Promise<number> {
   await ensureRow(page, "/odata/VatRates", { Rate: 7 });
   const item = await createRow(page, "/odata/InvoiceItems", {
@@ -242,6 +248,7 @@ async function seedCooperativeGrave(
   });
   return saveGrave(page, {
     graveNumber: marker,
+    cemeteryId,
     startDate,
     endDate,
     items: [{ itemId: item.Id, count: 1 }],
@@ -466,9 +473,9 @@ test("create a grave with item, price and recipient in one save (Story 5)", asyn
   ).json();
   expect(recipientLinks.value).toHaveLength(1);
 
-  // Reopening the grave shows the saved count and price again. The overview
-  // lists only graves of the half-year shown and this term lies far ahead, so
-  // the editor is opened from the grave's detail page.
+  // Reopening the grave shows the saved count and price again. Without a
+  // search the overview lists the graves of the half-year shown, and this term
+  // lies far ahead, so the editor is opened from the grave's detail page.
   await editGraveOnItsPage(page, grave.Id);
   await expect(editor.getByLabel("Grabnummer")).toHaveValue(graveNumber);
   await expect(editor.getByLabel("Beginn")).toHaveValue("01/2044");
@@ -503,7 +510,7 @@ test("an item without a default price needs an explicit price (Story 6)", async 
 
   // a page holds ten graves: the search keeps other specs' off it, and lets
   // the new one in once it is saved
-  await page.goto(`/graves?number=${encodeURIComponent(graveNumber)}`);
+  await page.goto(`/graves?q=${encodeURIComponent(graveNumber)}`);
   const editor = await startNewGrave(page, graveNumber);
   await editor.getByRole("button", { name: "Zeile hinzufügen" }).click();
   await pickItem(page, 1, noPriceItemNumber);
@@ -642,14 +649,21 @@ interface SeedGraveItem {
 }
 
 /** A grave with the given items and recipients, unique per run. Defaults to
- *  one 100.00 net item, count 1, at 7 %, and to a term of the current
- *  half-year alone (see `term`). */
+ *  one 100.00 net item, count 1, at 7 %, to a term of the current half-year
+ *  alone (see `term`) and to the seed cemetery. */
 async function seedGrave(
   page: Page,
   marker: string,
   recipientNames: string[],
   items: SeedGraveItem[] = [{}],
-  { startDate, endDate } = term(CURRENT_YEAR, CURRENT_HALF),
+  {
+    startDate,
+    endDate,
+    cemeteryId,
+  }: { startDate: string; endDate: string | null; cemeteryId?: number } = term(
+    CURRENT_YEAR,
+    CURRENT_HALF,
+  ),
 ): Promise<{ graveId: number; recipientNames: string[] }> {
   // each line bills its item's default price: the link carries no price of
   // its own, only the count and whether that default is a gross one
@@ -678,6 +692,7 @@ async function seedGrave(
   }
   const graveId = await saveGrave(page, {
     graveNumber: marker,
+    cemeteryId,
     startDate,
     endDate,
     items: lines,
@@ -855,7 +870,7 @@ test("the overview deletes a grave after asking", async ({ page }) => {
   await seedGrave(page, marker, [`Anna ${marker}`]);
 
   await page.goto("/graves");
-  await searchColumn(page, "Grabnummer", marker);
+  await searchGraves(page, marker);
   const row = page.locator("tbody tr").filter({ hasText: marker });
   await expect(row).toHaveCount(1);
 
@@ -867,7 +882,10 @@ test("the overview deletes a grave after asking", async ({ page }) => {
     const box = (await question.boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(32 * 16 + 2);
     await question.getByRole("button", { name: "Ja" }).click();
-    await expect(page.locator("tbody")).not.toContainText(marker);
+    // the search finds every grave, a deleted one too: it says so, and offers
+    // nothing to do with it any more
+    await expect(row.locator(".p-tag").first()).toHaveText(/^gelöscht \d{2}\.\d{2}\.\d{4}$/);
+    await expect(row.getByRole("button", { name: `Grab löschen: ${marker}` })).toHaveCount(0);
   });
 });
 
@@ -1005,8 +1023,10 @@ test("the list marks a grave's open invoices of every half-year paid", async ({ 
     invoices.find((i) => i.RecipientName === recipient && i.PeriodHalf === half)!.InvoiceNumber;
 
   // the list shows the second half, yet the first half's invoices are offered too
-  await page.goto(`/graves?period=2039-2&number=${encodeURIComponent(marker)}`);
+  await page.goto(`/graves?period=2039-2&q=${encodeURIComponent(marker)}`);
   const row = page.getByRole("row").filter({ hasText: marker });
+  // the search counts what is open on the grave in every half-year
+  await expect(row).toContainText("4 offen");
   const markPaid = row.getByRole("button", { name: rowAction("Als bezahlt markieren") });
   await markPaid.click();
   await waitForOverlayOpen(page);
@@ -1030,8 +1050,18 @@ test("the list marks a grave's open invoices of every half-year paid", async ({ 
   await expect(box.getByRole("checkbox", { name: bernd, exact: true })).not.toBeChecked();
   await confirm.click();
   await expect(box).toHaveCount(0);
+  // the next number is typed over what was searched
+  const field = page.getByRole("textbox", { name: "Gräber durchsuchen" });
+  await expect(field).toBeFocused();
+  await expect
+    .poll(() =>
+      field.evaluate(
+        (el: HTMLInputElement) => el.selectionStart === 0 && el.selectionEnd === el.value.length,
+      ),
+    )
+    .toBe(true);
 
-  await expect(row).toContainText("teilweise bezahlt (1 / 2)");
+  await expect(row).toContainText("1 offen");
   const paid = (await graveInvoices(page, graveId))
     .filter((i) => i.PaidOn != null)
     .map((i) => i.InvoiceNumber)
@@ -1045,7 +1075,7 @@ test("the list marks a grave's open invoices of every half-year paid", async ({ 
   await expect(question).toContainText("53,50 €");
   await question.getByRole("button", { name: "Ja" }).click();
   await expect(row).toContainText("bezahlt");
-  await expect(row).not.toContainText("teilweise");
+  await expect(row).not.toContainText("offen");
   // nothing is open any more
   await expect(markPaid).toBeDisabled();
 });
@@ -1095,7 +1125,7 @@ test("the overview shows ten graves a page, of those the search leaves", async (
   await expect(halfButton(page, 1)).toHaveAttribute("aria-pressed", "true");
 
   // the pages are cut from the graves the search leaves, not from all of them
-  await searchColumn(page, "Grabnummer", marker);
+  await searchGraves(page, marker);
   const rows = page.getByRole("row").filter({ hasText: marker });
   await expect(rows).toHaveCount(10);
   await expect(page.getByText("1–10 von 11")).toBeVisible();
@@ -1107,7 +1137,7 @@ test("the overview shows ten graves a page, of those the search leaves", async (
   await expect(page.getByText("11–11 von 11")).toBeVisible();
 
   // a narrower search starts on page one again: 001 to 009
-  await searchColumn(page, "Grabnummer", `${marker}-00`);
+  await searchGraves(page, `${marker}-00`);
   await expect(rows).toHaveCount(9);
   await expect(page.getByText("1–9 von 9")).toBeVisible();
 });
@@ -1388,6 +1418,8 @@ test("a grave whose prices do not divide is saved with confirmed corrections", a
   await confirm.getByRole("button", { name: "Mit Anpassungen speichern" }).click();
   await expect(editor).toHaveCount(0);
 
+  // searched for: a page holds ten graves, and other tests' sort before this one
+  await searchGraves(page, marker);
   await expect(page.getByRole("table")).toContainText(marker);
 });
 
@@ -1486,12 +1518,12 @@ test("the overview searches graves by recipient name as well", async ({ page }) 
   await seedGrave(page, marker, [`Suchname ${marker}`]);
 
   await page.goto("/graves");
-  await searchColumn(page, "Empfänger", `Suchname ${marker}`);
+  await searchGraves(page, `Suchname ${marker}`);
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await expect(page.locator("tbody tr")).toContainText(marker);
 });
 
-test("the overview searches each column on its own", async ({ page }) => {
+test("the overview's search looks in every column, and the selects narrow it", async ({ page }) => {
   const marker = `GK-${unique()}`;
   // a cemetery of its own, so that picking it leaves this test's grave alone
   const cemetery = `Spaltenfriedhof ${unique()}`;
@@ -1536,21 +1568,21 @@ test("the overview searches each column on its own", async ({ page }) => {
   await expect(halfButton(page, 1)).toHaveAttribute("aria-pressed", "true");
   const rows = page.locator("tbody tr");
 
-  // the recipient's street, in another case, finds the grave -- and only the
-  // recipients are searched: the other grave's number holds the marker too
-  await searchColumn(page, "Empfänger", `${marker.toLowerCase()}-weg 5`);
+  // the recipient's street, in another case, finds the grave -- not the other
+  // one, whose number holds the marker but not the street
+  await searchGraves(page, `${marker.toLowerCase()}-weg 5`);
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText(`${marker}-A`);
   // a grave with one recipient names it
   await expect(rows).toContainText("Ida Spaltensuche");
-  await searchColumn(page, "Empfänger", "");
+  await searchGraves(page, "");
 
   await filterColumn(page, "Friedhof", cemetery);
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText(`${marker}-A`);
   await filterColumn(page, "Friedhof", "Alle");
 
-  await searchColumn(page, "Grabnummer", marker);
+  await searchGraves(page, marker);
   await expect(rows).toHaveCount(2);
   await filterColumn(page, "Status", "offen");
   await expect(rows).toHaveCount(2);
@@ -1560,7 +1592,7 @@ test("the overview searches each column on its own", async ({ page }) => {
   await expect(rows).toHaveCount(2);
 
   // the month as the column shows it: B starts in March
-  await searchColumn(page, "Beginn", "01/2026");
+  await searchGraves(page, `${marker} 01/2026`);
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText(`${marker}-A`);
 });
@@ -1570,7 +1602,7 @@ test("a grave with several recipients lists them in a popover", async ({ page })
   const names = [`Erste ${marker}`, `Zweite ${marker}`];
   await seedGrave(page, marker, names, [{}], term(2026, 1));
 
-  await page.goto(`/graves?period=2026-1&number=${marker}`);
+  await page.goto(`/graves?period=2026-1&q=${marker}`);
   const row = page.locator("tbody tr").filter({ hasText: marker });
   const button = row.getByRole("button", { name: "2 Empfänger" });
   await expect(button).toBeVisible();
@@ -1629,13 +1661,13 @@ test("the overview fits its card on a laptop and on a wide screen", async ({ pag
 
   for (const width of [1280, 1536]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(`/graves?period=2026-1&number=${marker}`);
+    await page.goto(`/graves?period=2026-1&q=${marker}`);
     const rows = page.locator("tbody tr");
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toContainText(siteName);
 
     // the filter row and the months come with the room for them
-    const filterRow = page.getByRole("textbox", { name: "Beginn durchsuchen" });
+    const filterRow = page.getByRole("combobox", { name: "Friedhof filtern" });
     const months = page.getByRole("columnheader", { name: "Beginn", exact: true });
     if (width < 1536) {
       await expect(filterRow).toBeHidden();
@@ -1681,7 +1713,7 @@ test("coming back from a grave keeps the half-year and the filters", async ({ pa
   await fillYear(page, page.locator("#gravesYear"), String(year));
   await halfButton(page, half).click();
   await expect(halfButton(page, half)).toHaveAttribute("aria-pressed", "true");
-  await searchColumn(page, "Grabnummer", marker);
+  await searchGraves(page, marker);
   const rows = page.locator("tbody tr");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText(marker);
@@ -1689,7 +1721,7 @@ test("coming back from a grave keeps the half-year and the filters", async ({ pa
   const kept = async () => {
     await expect(page.locator("#gravesYear")).toHaveValue(String(year));
     await expect(halfButton(page, half)).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("textbox", { name: "Grabnummer durchsuchen" })).toHaveValue(marker);
+    await expect(page.getByRole("textbox", { name: "Gräber durchsuchen" })).toHaveValue(marker);
     await expect(rows).toHaveCount(1);
     await expect(rows).toContainText(marker);
   };
@@ -1757,7 +1789,7 @@ test("a grave lies in a cemetery, which the overview shows and searches", async 
 
   // the list pages by ten in grave-number order, and other tests' graves sort
   // before this one
-  await searchColumn(page, "Grabnummer", graveNumber);
+  await searchGraves(page, graveNumber);
   const row = page.getByRole("row").filter({ hasText: graveNumber });
   await expect(row.getByRole("cell", { name: cemetery, exact: true })).toBeVisible();
 
@@ -1838,7 +1870,7 @@ test("a grave can be saved without an end", async ({ page }) => {
   // reopened, the open end reads as an empty field. Narrowed to this grave: the
   // generation group seeds dozens of graves due in the current half-year, which
   // sort before it and push it off the first page when they run alongside.
-  await page.goto(`/graves?number=${graveNumber}`);
+  await page.goto(`/graves?q=${graveNumber}`);
   await page
     .getByRole("row")
     .filter({ hasText: graveNumber })
@@ -1932,7 +1964,7 @@ test.describe("the half-year today falls in", () => {
       lost++ < 2 ? route.abort("connectionreset") : route.continue(),
     );
     // a page holds ten graves: the search keeps other specs' off it
-    await page.goto(`/graves?number=${encodeURIComponent(marker)}`);
+    await page.goto(`/graves?q=${encodeURIComponent(marker)}`);
 
     await page.getByRole("button", { name: "Rechnungen erzeugen" }).click();
     await waitForOverlayOpen(page);
@@ -2001,7 +2033,7 @@ test.describe("the half-year today falls in", () => {
 
     await page.goto("/graves");
     // the list pages by ten, and other tests' graves sort before this one
-    await searchColumn(page, "Grabnummer", marker);
+    await searchGraves(page, marker);
     const row = page.getByRole("row").filter({ hasText: marker });
     await expect(row).toBeVisible();
 
@@ -2016,7 +2048,7 @@ test.describe("the half-year today falls in", () => {
 
     // and so does the grave's number
     await page.goto("/graves");
-    await searchColumn(page, "Grabnummer", marker);
+    await searchGraves(page, marker);
     await page.getByRole("link", { name: marker, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: marker })).toBeVisible();
 
@@ -2028,7 +2060,7 @@ test.describe("the half-year today falls in", () => {
     await page.goto("/graves");
 
     // invoiced now, the grave is among the "erstellt" ones and no longer an open one
-    await searchColumn(page, "Grabnummer", marker);
+    await searchGraves(page, marker);
     await filterColumn(page, "Status", "erstellt");
     await expect(page.locator("tbody tr")).toHaveCount(1);
     await expect(page.locator("tbody tr")).toContainText(marker);
@@ -2070,7 +2102,7 @@ test.describe("the half-year today falls in", () => {
     await seedGrave(page, marker, [`Ansage ${marker}`]);
 
     await page.goto("/graves");
-    await searchColumn(page, "Grabnummer", marker);
+    await searchGraves(page, marker);
     const status = page.getByRole("row").filter({ hasText: marker }).locator(".p-tag").first();
     await expect(status).toHaveText("offen");
 
@@ -2079,21 +2111,37 @@ test.describe("the half-year today falls in", () => {
     await expect(status).toHaveAttribute("aria-label", "Rechnungen offen");
   });
 
-  // The overview lists the graves the business bills. A cooperative grave is
-  // billed by the cooperative: it has a list of its own and is not shown here.
+  // The overview's half-year lists the graves the business bills. A cooperative
+  // grave is billed by the cooperative: it has a list of its own and is not
+  // listed here. The search, which finds every grave, names it as one.
   test("the overview leaves cooperative graves to their own list", async ({ page }) => {
     const marker = `CO-${unique()}`;
+    // a cemetery of their own: picked, it narrows the half-year to these two
+    const cemeteryId = await ensureCemetery(page, `Genossenschaftsfriedhof ${unique()}`);
     await seedCooperativeGrave(page, `${marker}-G`, {
       startDate: `${CURRENT_YEAR - 1}-01`,
       endDate: null,
+      cemeteryId,
     });
-    await seedGrave(page, `${marker}-E`, [`Empfänger ${marker}`]);
+    await seedGrave(page, `${marker}-E`, [`Empfänger ${marker}`], [{}], {
+      ...term(CURRENT_YEAR, CURRENT_HALF),
+      cemeteryId,
+    });
 
-    await page.goto("/graves");
-    await searchColumn(page, "Grabnummer", marker);
-    await expect(page.locator("tbody tr")).toHaveCount(1);
-    await expect(page.locator("tbody tr")).toContainText(`${marker}-E`);
+    const rows = page.locator("tbody tr");
+    await page.goto(`/graves?cemetery=${cemeteryId}`);
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(`${marker}-E`);
     await expect(page.locator("tbody")).not.toContainText(`${marker}-G`);
+
+    await searchGraves(page, marker);
+    await expect(rows).toHaveCount(2);
+    const cooperative = rows.filter({ hasText: `${marker}-G` });
+    await expect(cooperative.locator(".p-tag").first()).toHaveText("Genossenschaft");
+    // nor is it deleted from here
+    await expect(cooperative.getByRole("button", { name: rowAction("Grab löschen") })).toHaveCount(
+      0,
+    );
 
     await page.goto("/cooperative-graves");
     await searchColumn(page, "Grabnummer", marker);
@@ -2170,10 +2218,17 @@ test.describe("the half-year today falls in", () => {
     // bezahlt" observable at all; the overview shows the current half-year, so
     // that is the one generated for it
     const graveNumber = `GZ-${unique()}`;
-    const { graveId } = await seedGrave(page, graveNumber, [
-      `Anna ${graveNumber}`,
-      `Clara ${graveNumber}`,
-    ]);
+    // A cemetery of its own: picked, it leaves this grave alone in the
+    // half-year's list, which is the one that counts a half-year's payments --
+    // the search counts what is open in every half-year instead.
+    const cemeteryId = await ensureCemetery(page, `Zahlfriedhof ${unique()}`);
+    const { graveId } = await seedGrave(
+      page,
+      graveNumber,
+      [`Anna ${graveNumber}`, `Clara ${graveNumber}`],
+      [{}],
+      { ...term(CURRENT_YEAR, CURRENT_HALF), cemeteryId },
+    );
     await generateFor(page, CURRENT_YEAR, CURRENT_HALF);
 
     const invoices = await (
@@ -2188,8 +2243,7 @@ test.describe("the half-year today falls in", () => {
     await page.request.post("/odata/SetInvoicePaid", {
       data: { invoiceId: invoiceIds[0], paid: true },
     });
-    // a page holds ten graves: the search keeps other specs' off it
-    await page.goto(`/graves?number=${encodeURIComponent(graveNumber)}`);
+    await page.goto(`/graves?cemetery=${cemeteryId}`);
     const row = page.getByRole("row").filter({ hasText: graveNumber });
     // the count says how many of the grave's recipients have settled
     await expect(row).toContainText(`teilweise bezahlt (1 / ${invoiceIds.length})`);
@@ -2259,12 +2313,14 @@ test.describe("the half-year today falls in", () => {
     await addRecipient(page, editor, recipient.Name);
     await saveEditor(editor);
 
-    // the overview of this half-year lists the successor as still to be invoiced ...
+    // the overview of this half-year has the successor as still to be invoiced,
+    // and its search finds the predecessor beside it, as the cooperative's ...
     await page.goto("/graves");
-    await searchColumn(page, "Grabnummer", marker);
+    await searchGraves(page, marker);
     const rows = page.getByRole("row").filter({ hasText: marker });
-    await expect(rows).toHaveCount(1);
-    await expect(rows.locator(".p-tag-danger", { hasText: "offen" })).toBeVisible();
+    await expect(rows).toHaveCount(2);
+    await expect(rows.locator(".p-tag-danger", { hasText: "offen" })).toHaveCount(1);
+    await expect(rows.locator(".p-tag", { hasText: /^Genossenschaft$/ })).toHaveCount(1);
 
     // ... and the predecessor ends the month before it
     await page.goto(`/graves/${graveId}`);

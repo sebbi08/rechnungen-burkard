@@ -43,7 +43,7 @@ interface ListScreen {
   route: string;
   /** What this run's own row in the list shows. */
   seeded: string;
-  /** The column search, as the list's URL query, that leaves this run's row:
+  /** The search, as the list's URL query, that leaves this run's row:
    *  a page holds ten rows, and other specs' rows would push it off. */
   search: Record<string, string>;
   /** The action that opens the create dialog or editor. */
@@ -84,7 +84,7 @@ const LIST_SCREENS: ListScreen[] = [
   {
     route: "graves",
     seeded: GRAVE_NUMBER,
-    search: { number: GRAVE_NUMBER },
+    search: { q: GRAVE_NUMBER },
     action: "Grab anlegen",
     secondary: {
       Grabstätte: "lg",
@@ -360,19 +360,29 @@ test("recipients: the filter sheet", async ({ page }) => {
   await expect(button).not.toContainText("1");
 });
 
-test("graves: the filter sheet holds the selects as well", async ({ page }) => {
+test("graves: the search field stays on the page, the sheet holds the selects", async ({
+  page,
+}) => {
   await seed(page);
   await page.goto("/graves");
   await expect(page.locator("tbody tr").first()).toBeVisible();
 
+  // the one search field is there at every width, and fits the screen
+  const field = page.getByRole("textbox", { name: "Gräber durchsuchen" });
+  await expect(field).toBeVisible();
+  const box = (await field.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+
   // the filter row comes only with every column; below that the sheet stands in
-  await expect(page.getByRole("textbox", { name: "Grabnummer durchsuchen" })).toBeHidden();
+  await expect(page.getByRole("combobox", { name: "Status filtern" })).toBeHidden();
   const button = page.getByRole("button", { name: /^Filter( \d+)?$/ });
   await button.click();
   await waitForOverlayOpen(page);
 
   const sheet = page.locator(".p-drawer");
-  await expect(sheet.getByRole("textbox", { name: "Empfänger durchsuchen" })).toBeVisible();
+  // the text is searched through the field above, not column by column
+  await expect(sheet.getByRole("textbox")).toHaveCount(0);
   for (const header of ["Friedhof", "Status", "Zahlung"]) {
     await expect(sheet.getByRole("combobox", { name: `${header} filtern` })).toBeVisible();
   }
@@ -434,7 +444,7 @@ test("graves: the recipients popover stays on the screen", async ({ page }) => {
     recipientIds,
   });
 
-  await page.goto(`/graves?period=2026-1&number=${marker}`);
+  await page.goto(`/graves?period=2026-1&q=${marker}`);
   const button = page
     .locator("tbody tr")
     .filter({ hasText: marker })

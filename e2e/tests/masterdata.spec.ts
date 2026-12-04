@@ -7,6 +7,7 @@ import {
   filterColumn,
   pickOption,
   searchColumn,
+  searchGraves,
   toasts,
   waitForOverlayOpen,
 } from "../vue";
@@ -704,19 +705,17 @@ test("graves: search by number narrows the list and empty search shows nothing (
     recipientIds: [recipient.Id],
   });
 
-  // wide enough for the overview's filter row, which comes from Tailwind's 2xl on
-  await page.setViewportSize({ width: 1536, height: 720 });
   await page.goto("/graves");
   const table = page.getByRole("table");
   // no look at the unfiltered list first: it is sorted by status and number,
   // and other tests' open graves can push this one off the first page
 
-  await searchColumn(page, "Grabnummer", graveNumber);
+  await searchGraves(page, graveNumber);
   // the unique number matches exactly this run's grave, nothing else
   await expect(table.locator("tbody tr")).toHaveCount(1);
   await expect(table.locator("tbody tr")).toContainText(graveNumber);
 
-  await searchColumn(page, "Grabnummer", `gibtsnicht${ts}`);
+  await searchGraves(page, `gibtsnicht${ts}`);
   // no match: the table renders its German empty state and this run's grave is gone
   await expect(table).toContainText("Keine Daten");
   await expect(table).not.toContainText(graveNumber);
