@@ -101,8 +101,6 @@ public class GraveSearchController : ODataController
 
         // found numbers decide the search; none found falls back to the words
         var byNumber = matched.Count > 0 || nonGrave.Count > 0;
-        if (!byNumber)
-            unknown.Clear();
 
         var graves = await _db
             .Graves.AsNoTracking()
@@ -159,6 +157,10 @@ public class GraveSearchController : ODataController
                     )
             )
             .ToList();
+
+        // a number nobody has is named unless the words found something instead
+        if (!byNumber && rows.Count > 0)
+            unknown.Clear();
 
         var ids = rows.Select(g => g.Id).ToHashSet();
         var counts = await _db

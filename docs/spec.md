@@ -890,6 +890,15 @@ it holds.
   only hits due in the selected half-year with that status, "unbezahlt" keeps
   graves with an unpaid invoice of any half-year.
 
+  An invoice number that belongs to an ordinary invoice, not a grave's, MUST be
+  named in a notice "Rechnung <number> ist keine Grabrechnung." with a link to
+  the invoice. A number no invoice has MUST be named in a notice "Rechnung
+  <number> nicht gefunden." (several: "Rechnungen ... nicht gefunden."), also
+  when the term then counts as words and finds no grave; when the words find
+  graves, the notice is left out. After marking a grave's invoices paid from
+  the search, focus MUST return to the field with its text selected, so the
+  next number can be typed over it.
+
   In the search the payment column MUST show what "mark paid" acts on: "{n}
   offen" when the grave has open invoices in any half-year, "bezahlt" when it
   has invoices and none is open, nothing otherwise. A hit offers the row actions
@@ -1161,7 +1170,9 @@ it holds.
   decimal comma ("1234.56", "12.50"); "12,5" MUST find 12,50.
 - **FR-068c**: The invoice list, the grave overview, the item list and the
   recipient list MUST each offer a search per column instead of a single search
-  field. Every column that holds data has its own: a text field, or a select
+  field; the grave overview is the exception for its text columns, which its one
+  search field searches (FR-024), while its selects follow this requirement.
+  Every column that holds data has its own: a text field, or a select
   for a column of fixed values, "Alle" being its empty choice; columns that hold
   only buttons have none. All searches that are filled MUST apply together.
   On a screen wide enough to show every column of the list (the grave overview
@@ -1202,7 +1213,8 @@ it holds.
   invoice at all, this MUST show nothing, since the invoicing-status column
   beside it already reports that. The overview's payment status search
   (FR-068c) MUST be able to narrow the list to the graves that still have an
-  unpaid invoice in that half-year.
+  unpaid invoice in that half-year; outside the search (FR-024), where it means
+  an unpaid invoice of any half-year.
 - **FR-077a**: Each row of the grave overview MUST offer to mark the grave's
   unpaid invoices paid — those of every half-year, not just the selected one;
   the action MUST be unavailable while the grave has none. A single unpaid

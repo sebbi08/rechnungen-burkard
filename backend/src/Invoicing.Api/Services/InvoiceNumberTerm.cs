@@ -8,7 +8,7 @@ namespace Burkard.Invoicing.Api.Services;
 public static partial class InvoiceNumberTerm
 {
     [GeneratedRegex(
-        @"^(?<prefix>[A-Za-zÄÖÜäöü.]*)(?<year>\d{4})-?(?<seq>\d{4})(-R\d+)?$",
+        @"^(?<prefix>[A-Za-zÄÖÜäöü.:#/-]*)(?<year>\d{4})-?(?<seq>\d{4})(-R\d+)?$",
         RegexOptions.IgnoreCase
     )]
     private static partial Regex NumberWord();
@@ -23,7 +23,7 @@ public static partial class InvoiceNumberTerm
             var match = NumberWord().Match(word.Trim(Punctuation(word)));
             if (!match.Success)
                 continue;
-            var prefix = match.Groups["prefix"].Value.Replace(".", "");
+            var prefix = new string(match.Groups["prefix"].Value.Where(char.IsLetter).ToArray());
             if (prefix.Equals("A", StringComparison.OrdinalIgnoreCase))
                 continue;
             var number = $"{match.Groups["year"].Value}-{match.Groups["seq"].Value}";

@@ -18,10 +18,10 @@ public static class GraveOverview
 {
     public static async Task<GraveHalfYearFacts> LoadAsync(AppDbContext db, int year, int half)
     {
-        var invoicedIds = db
+        var invoicedIds = await db
             .GraveInvoiceRuns.Where(r => r.Year == year && r.Half == half)
             .Select(r => r.GraveId)
-            .ToHashSet();
+            .ToHashSetAsync();
 
         var links = await GraveBilling.LinksByGraveAsync(db);
 

@@ -12,7 +12,7 @@ interface).
 **Deviation**: `SaveGrave`, `GraveInvoicingStatus`, `BulkDownloadDocuments`,
 `ImportTemplate`, `ImportArchive`, `DownloadBackup`, `UploadBackup`,
 `RestoreBackup`, `DiscardBackup`, `GraveInvoiceGroup`, `ItemGraves`,
-`ValidateGraveBilling` and `PreviewGraveBilling` are plain MVC routes mounted
+`ValidateGraveBilling`, `PreviewGraveBilling` and `GraveSearch` are plain MVC routes mounted
 under the `/odata` prefix. They do not appear in `$metadata`.
 `Documents({key})/$value` is one too: it streams a document's PDF, while the
 EDM declares `Document` without a media stream and keeps its content out.
@@ -26,6 +26,8 @@ which is a report about several entities rather than any one of them;
 `ItemGraves` likewise reports which graves bill an item, grouped by the price
 they bill. `ValidateGraveBilling` and `PreviewGraveBilling` check a grave that
 is still being edited and is not stored: there is no entity to call them on.
+`GraveSearch` is a search report, with a computed place per grave and notices
+beside the rows, not an entity graph.
 
 **Containment**: Their reports answer with the same PascalCase property names
 the EDM serializer produces (`ODataJsonDefaults.PascalCase`), so a client reads

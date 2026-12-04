@@ -56,6 +56,7 @@ const { removeGrave, deleting } = useDeleteGrave();
 const markPaid = useGraveMarkPaid({
   // the statement workflow goes on with the next number: select it for typing over
   onMarked: () => {
+    if (!searchMode.value) return;
     void nextTick(() => {
       const input = document.getElementById("gravesSearch");
       if (input instanceof HTMLInputElement) {
@@ -511,7 +512,13 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
         </RouterLink>
       </Message>
       <Message v-if="unknownNumbers.length > 0" severity="info" class="mb-3">
-        {{ t("graveSearchUnknownNumbers", [unknownNumbers.join(", ")]) }}
+        {{
+          t(
+            "graveSearchUnknownNumbers",
+            { numbers: unknownNumbers.join(", ") },
+            unknownNumbers.length,
+          )
+        }}
       </Message>
 
       <DataTable
