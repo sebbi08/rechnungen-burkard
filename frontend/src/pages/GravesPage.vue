@@ -739,5 +739,6 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
     :invoices="markPaid.dialog.invoices"
     :busy="markPaid.dialog.busy"
     @confirm="markPaid.confirm"
+    @hidden="markPaid.afterHide"
   />
 </template>

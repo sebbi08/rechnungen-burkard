@@ -29,6 +29,9 @@ export function useGraveMarkPaid(options: { onMarked?: () => void } = {}) {
   // the grave whose invoices are being read, so a double click reads them once
   let loading: number | null = null;
 
+  // the dialog has marked something and its closing is still to finish
+  let markedInDialog = false;
+
   async function mark(invoiceIds: number[]): Promise<void> {
     try {
       await markInvoicesPaid(invoiceIds);
@@ -37,7 +40,6 @@ export function useGraveMarkPaid(options: { onMarked?: () => void } = {}) {
     } finally {
       // on a refusal, too: the list may have been out of date
       await queryClient.invalidateQueries();
-      options.onMarked?.();
     }
   }
 
@@ -70,6 +72,7 @@ export function useGraveMarkPaid(options: { onMarked?: () => void } = {}) {
       ]);
       if (await ask(question)) {
         await mark([invoice.Id]);
+        options.onMarked?.();
       }
       return;
     }
@@ -84,9 +87,19 @@ export function useGraveMarkPaid(options: { onMarked?: () => void } = {}) {
       await mark(invoiceIds);
     } finally {
       dialog.busy = false;
+      markedInDialog = true;
       dialog.visible = false;
     }
   }
 
-  return { dialog, start, confirm };
+  // The dialog's closing transition has ended and the Dialog has given focus
+  // back to the button that opened it: only now can `onMarked` take it.
+  function afterHide(): void {
+    if (markedInDialog) {
+      markedInDialog = false;
+      options.onMarked?.();
+    }
+  }
+
+  return { dialog, start, confirm, afterHide };
 }

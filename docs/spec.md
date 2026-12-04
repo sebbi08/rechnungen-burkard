@@ -920,18 +920,19 @@ it holds.
 - **FR-028**: The grave overview MUST list graves not yet invoiced for the current
   half-year first. A grave whose cooperative flag was unticked is listed like any
   other, as open until it is invoiced.
-- **FR-024a**: The system MUST offer a list of the cooperative graves of its own,
-  with each grave's number, field, site name, cemetery, contract number,
+- **FR-024a**: The system MUST offer a list of the cooperative graves of its
+  own, with each grave's number, field, site name, cemetery, contract number,
   recipients and term, ordered by grave number, from which a grave opens in the
-  editor and a new cooperative grave can be created. The list offers a search per column (FR-068c):
-  text fields for the grave number, the site name, the field number, the start
-  and end month (as shown, `MM/yyyy`), the contract number and the recipients
-  (names and addresses of all of the grave's recipients), and a select for the
-  cemetery, filtered in the browser, folding case including umlauts. It lists only current and future graves: those
-  with no end, or an end in the current half-year or later, and not deleted (FR-018e); ended and deleted
-  graves are kept out of it. A grave's detail page
-  opened from this list MUST keep the list marked in the menu and lead back to it
-  through its breadcrumb, as one opened from the grave overview does for that.
+  editor and a new cooperative grave can be created. The list offers a search
+  per column (FR-068c): text fields for the grave number, the site name, the
+  field number, the start and end month (as shown, `MM/yyyy`), the contract
+  number and the recipients (names and addresses of all of the grave's
+  recipients), and a select for the cemetery, filtered in the browser, folding
+  case including umlauts. It lists only current and future graves: those with no
+  end, or an end in the current half-year or later, and not deleted (FR-018e);
+  ended and deleted graves are kept out of it. A grave's detail page opened from
+  this list MUST keep the list marked in the menu and lead back to it through
+  its breadcrumb, as one opened from the grave overview does for that.
 - **FR-024b**: The system MUST offer a page "Inaktive Gräber" with four panels:
   "Beendete Gräber", "Gelöschte Gräber", "Beendete Genossenschaftsgräber" and
   "Gelöschte Genossenschaftsgräber". A grave is listed in exactly one panel or

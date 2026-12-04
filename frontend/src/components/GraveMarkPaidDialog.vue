@@ -15,7 +15,7 @@ const props = defineProps<{
   busy?: boolean;
 }>();
 const visible = defineModel<boolean>("visible", { required: true });
-const emit = defineEmits<{ confirm: [invoiceIds: number[]] }>();
+const emit = defineEmits<{ confirm: [invoiceIds: number[]]; hidden: [] }>();
 
 const { t } = useI18n();
 
@@ -79,6 +79,7 @@ const chosen = computed(() => props.invoices.filter(isSelected));
     v-model:visible="visible"
     modal
     :header="t('markPaidTitle')"
+    @after-hide="emit('hidden')"
     :style="{ width: '34rem' }"
     :breakpoints="{ '640px': '100vw' }"
   >
