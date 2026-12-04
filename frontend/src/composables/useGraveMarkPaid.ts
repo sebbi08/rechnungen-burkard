@@ -11,8 +11,10 @@ import { useErrorToast } from "./useErrorToast";
 
 /** The grave list's "mark paid": every open invoice of the grave, whatever its
  *  half-year. A single one is marked after a yes; several open a dialog in
- *  which the user ticks what has been paid (GraveMarkPaidDialog). */
-export function useGraveMarkPaid() {
+ *  which the user ticks what has been paid (GraveMarkPaidDialog).
+ *  `onMarked` runs once an invoice has been marked (or refused), not when the
+ *  user said no. */
+export function useGraveMarkPaid(options: { onMarked?: () => void } = {}) {
   const ask = useConfirmAsync();
   const { showError } = useErrorToast();
   const { t } = useI18n();
@@ -35,6 +37,7 @@ export function useGraveMarkPaid() {
     } finally {
       // on a refusal, too: the list may have been out of date
       await queryClient.invalidateQueries();
+      options.onMarked?.();
     }
   }
 

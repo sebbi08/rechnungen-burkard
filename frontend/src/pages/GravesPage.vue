@@ -9,6 +9,7 @@ import DatePicker from "primevue/datepicker";
 import IconField from "primevue/iconfield";
 import InputIcon from "primevue/inputicon";
 import InputText from "primevue/inputtext";
+import Message from "primevue/message";
 import SelectButton from "primevue/selectbutton";
 import Tag from "primevue/tag";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
@@ -44,7 +45,7 @@ import { showMessage } from "@/composables/useMessage";
 import { usePageReport } from "@/composables/usePageReport";
 import { downloadBlob, openPdf } from "@/lib/download";
 import { forgetJob, rememberedJob, rememberJob } from "@/lib/followedJob";
-import { formatDeletedDate, formatMonth, type Translate } from "@/lib/format";
+import { formatDeletedDate, formatInvoiceNumber, formatMonth, type Translate } from "@/lib/format";
 import { generationSummary } from "@/lib/generation";
 import { currentHalfYear, halfYearKey, halfYearText, parseHalfYearKey } from "@/lib/halfYear";
 import { lastPageStart, PAGE_SIZE, PAGINATOR_TEMPLATE } from "@/lib/paging";
@@ -52,7 +53,18 @@ import { lastPageStart, PAGE_SIZE, PAGINATOR_TEMPLATE } from "@/lib/paging";
 const { t } = useI18n();
 // the same confirmation and refresh as on the grave's page
 const { removeGrave, deleting } = useDeleteGrave();
-const markPaid = useGraveMarkPaid();
+const markPaid = useGraveMarkPaid({
+  // the statement workflow goes on with the next number: select it for typing over
+  onMarked: () => {
+    void nextTick(() => {
+      const input = document.getElementById("gravesSearch");
+      if (input instanceof HTMLInputElement) {
+        input.focus();
+        input.select();
+      }
+    });
+  },
+});
 const translate: Translate = (key, list) => (list ? t(key, list) : t(key));
 const router = useRouter();
 const { showError } = useErrorToast();
@@ -75,7 +87,7 @@ const filters = useColumnFilters({
 });
 function clearColumns(): void {
   for (const key of Object.keys(filters.values) as (keyof typeof filters.values)[]) {
-    if (key !== "period") {
+    if (key !== "period" && key !== "q") {
       filters.clear(key);
     }
   }
@@ -171,7 +183,13 @@ const fetching = computed(() =>
 const searchAnswer = computed(() => (searchMode.value ? search.data.value : undefined));
 const nonGraveInvoices = computed(() => searchAnswer.value?.NonGraveInvoices ?? []);
 const unknownNumbers = computed(() => searchAnswer.value?.UnknownNumbers ?? []);
-defineExpose({ nonGraveInvoices, unknownNumbers });
+
+async function clearSearch(): Promise<void> {
+  filters.clear("q");
+  // the button is gone with the text, and focus would drop to the body
+  await nextTick();
+  document.getElementById("gravesSearch")?.focus();
+}
 
 // the value the status column shows and the status filter selects
 function statusOf(row: Pick<GraveStatusRow, "Invoiced">): "invoiced" | "open" {
@@ -463,7 +481,7 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
         <InputText
           id="gravesSearch"
           v-model="filters.values.q"
-          type="search"
+          type="text"
           autocomplete="off"
           class="w-full pr-10"
           :aria-label="t('graveSearchLabel')"
@@ -474,7 +492,7 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
             type="button"
             class="pi pi-times cursor-pointer"
             :aria-label="t('graveSearchClear')"
-            @click="filters.clear('q')"
+            @click="clearSearch"
           />
         </InputIcon>
       </IconField>
@@ -485,6 +503,16 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
         breakpoint="2xl"
         @clear="clearColumns"
       />
+
+      <Message v-for="invoice in nonGraveInvoices" :key="invoice.Id" severity="info" class="mb-3">
+        {{ t("graveSearchNotGraveInvoice", [formatInvoiceNumber(invoice.InvoiceNumber)]) }}
+        <RouterLink :to="`/invoices/${invoice.RootId}`" class="ml-2 underline">
+          {{ t("graveSearchToInvoice") }}
+        </RouterLink>
+      </Message>
+      <Message v-if="unknownNumbers.length > 0" severity="info" class="mb-3">
+        {{ t("graveSearchUnknownNumbers", [unknownNumbers.join(", ")]) }}
+      </Message>
 
       <DataTable
         v-model:first="first"

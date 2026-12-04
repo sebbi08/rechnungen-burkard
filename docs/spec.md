@@ -158,7 +158,7 @@ needed before half-year invoices can be generated.
 
 **Independent Test**: Can be fully tested by creating a grave with a number, field
 number, site name, cemetery, position, months, one invoicing item, and two
-recipients, then listing it and searching it by column.
+recipients, then listing it and finding it through the search field.
 
 **Acceptance Scenarios**:
 
@@ -868,8 +868,8 @@ it holds.
   dialog) leave deleted graves out as well.
 
   With a word in the field the list MUST show the hits of a search over every
-  grave instead -- due in the selected half-year or not, ended, deleted and
-  cooperative -- while the year and half-year stay. A grave is found by its
+  grave instead — due in the selected half-year or not, ended, deleted and
+  cooperative — while the year and half-year stay. A grave is found by its
   grave number, site name, field number, cemetery name, contract number, start
   or end month (as shown, `MM/yyyy`) and the name, address or customer number
   of any of its recipients; every word of the term must be found in at least
@@ -922,13 +922,13 @@ it holds.
   other, as open until it is invoiced.
 - **FR-024a**: The system MUST offer a list of the cooperative graves of its own,
   with each grave's number, field, site name, cemetery, contract number,
-  recipients and term, ordered by grave number, from which a grave opens in the editor and a new
-  cooperative grave can be created. The list offers a search per column (FR-068c):
+  recipients and term, ordered by grave number, from which a grave opens in the
+  editor and a new cooperative grave can be created. The list offers a search per column (FR-068c):
   text fields for the grave number, the site name, the field number, the start
   and end month (as shown, `MM/yyyy`), the contract number and the recipients
   (names and addresses of all of the grave's recipients), and a select for the
-  cemetery, filtered in the browser, folding case including umlauts. It lists only current and future graves: those with no end, or an end
-  in the current half-year or later, and not deleted (FR-018e); ended and deleted
+  cemetery, filtered in the browser, folding case including umlauts. It lists only current and future graves: those
+  with no end, or an end in the current half-year or later, and not deleted (FR-018e); ended and deleted
   graves are kept out of it. A grave's detail page
   opened from this list MUST keep the list marked in the menu and lead back to it
   through its breadcrumb, as one opened from the grave overview does for that.
