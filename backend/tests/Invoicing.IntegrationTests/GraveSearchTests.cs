@@ -188,6 +188,7 @@ public class GraveSearchTests
     [InlineData("Bergfriedhof")]
     [InlineData("V-2020/9")]
     [InlineData("03/2020")]
+    [InlineData("08/2031")]
     [InlineData("Müller")]
     [InlineData("Hauptstraße 12")]
     [InlineData("E-4242")]
@@ -205,6 +206,7 @@ public class GraveSearchTests
                 g.IsCooperative = true;
                 g.ContractNumber = "V-2020/9";
                 g.StartDate = new DateOnly(2020, 3, 1);
+                g.EndDate = new DateOnly(2031, 8, 1);
             },
             true,
             ("Anna Müller", "Hauptstraße 12", "E-4242")
@@ -224,12 +226,13 @@ public class GraveSearchTests
     public async Task Tells_where_each_grave_belongs()
     {
         using var host = new ApiTestHost();
-        await AddGraveAsync(host, "M-5", g =>
+        // numbered against the order they are expected in, so a wrong order shows
+        await AddGraveAsync(host, "M-1", g =>
         {
             g.SiteName = "Marker";
             g.DeletedAt = new DateTime(2026, 5, 1);
         });
-        await AddGraveAsync(host, "M-4", g =>
+        await AddGraveAsync(host, "M-2", g =>
         {
             g.SiteName = "Marker";
             g.IsCooperative = true;
@@ -240,19 +243,38 @@ public class GraveSearchTests
             g.SiteName = "Marker";
             g.EndDate = new DateOnly(2025, 12, 1);
         });
-        await AddGraveAsync(host, "M-1", g => g.SiteName = "Marker");
-        await AddGraveAsync(host, "M-2", g => g.SiteName = "Marker", billable: false);
+        await AddGraveAsync(host, "M-4", g => g.SiteName = "Marker", billable: false);
+        var invoiced = await AddGraveAsync(host, "M-5", g => g.SiteName = "Marker");
+        await AddGraveAsync(host, "M-6", g => g.SiteName = "Marker");
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.GraveInvoiceRuns.Add(
+                new GraveInvoiceRun
+                {
+                    GraveId = invoiced,
+                    Year = 2026,
+                    Half = 2,
+                    CreatedAt = new DateTime(2026, 7, 1),
+                }
+            );
+            await db.SaveChangesAsync();
+        }
 
         var result = await SearchAsync(host, "Marker");
 
         var rows = result.GetProperty("value").EnumerateArray().ToList();
         Assert.Equal(
-            new[] { "M-1", "M-2", "M-3", "M-4", "M-5" },
+            new[] { "M-6", "M-5", "M-4", "M-3", "M-2", "M-1" },
             rows.Select(r => r.GetProperty("GraveNumber").GetString()).ToArray()
         );
         Assert.Equal(
-            new[] { "due", "notDue", "ended", "cooperative", "deleted" },
+            new[] { "due", "due", "notDue", "ended", "cooperative", "deleted" },
             rows.Select(r => r.GetProperty("Place").GetString()).ToArray()
+        );
+        Assert.Equal(
+            new[] { false, true, false, false, false, false },
+            rows.Select(r => r.GetProperty("Invoiced").GetBoolean()).ToArray()
         );
     }
 
@@ -441,6 +463,23 @@ public class GraveSearchTests
 
         Assert.Equal(new[] { "2025-7777" }, Numbers(result));
         Assert.Empty(result.GetProperty("UnknownNumbers").EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData("2025-7777")]
+    [InlineData("2025-7777 nirgendwo")]
+    public async Task A_number_nobody_has_and_no_words_match_is_named(string term)
+    {
+        using var host = new ApiTestHost();
+        await AddGraveAsync(host, "K-1");
+
+        var result = await SearchAsync(host, term);
+
+        Assert.Empty(result.GetProperty("value").EnumerateArray());
+        Assert.Equal(
+            new[] { "2025-7777" },
+            result.GetProperty("UnknownNumbers").EnumerateArray().Select(n => n.GetString())
+        );
     }
 
     [Fact]

@@ -15,6 +15,11 @@ public class InvoiceNumberTermTests
     [InlineData("Rg.-Nr. 2026-0153 Grabpflege")]
     [InlineData("(2026-0153)")]
     [InlineData("2026-0153,")]
+    [InlineData("RE-2026-0153")]
+    [InlineData("Nr:2026-0153")]
+    [InlineData("Rg-Nr.2026-0153")]
+    [InlineData("#2026-0153")]
+    [InlineData("-2026-0153")]
     public void Finds_the_base_number(string term)
     {
         Assert.Equal(["2026-0153"], InvoiceNumberTerm.BaseNumbers(term));
@@ -32,6 +37,9 @@ public class InvoiceNumberTermTests
     [Theory]
     [InlineData("A2026-0153")]
     [InlineData("a2026-0153")]
+    [InlineData("A.2026-0153")]
+    [InlineData("A-2026-0153")]
+    [InlineData("A:2026-0153")]
     [InlineData("0153")]
     [InlineData("12")]
     [InlineData("2026-015")]
