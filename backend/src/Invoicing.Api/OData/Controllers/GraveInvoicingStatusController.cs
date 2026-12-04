@@ -21,10 +21,8 @@ public class GraveInvoicingStatusController : ODataController
     [HttpGet("GraveInvoicingStatus")]
     public async Task<IActionResult> Status([FromQuery] int year, [FromQuery] int half)
     {
-        var invoicedIds = _db
-            .GraveInvoiceRuns.Where(r => r.Year == year && r.Half == half)
-            .Select(r => r.GraveId)
-            .ToHashSet();
+        var facts = await GraveOverview.LoadAsync(_db, year, half);
+        var invoicedIds = facts.InvoicedIds;
 
         // How many invoices this half-year produced per grave, and how many of
         // them are paid. Latest revisions only, matching every list that shows
@@ -45,15 +43,6 @@ public class GraveInvoicingStatusController : ODataController
                 PaidCount = g.Count(i => i.PaidOn != null),
             })
             .ToDictionaryAsync(row => row.GraveId);
-
-        // Every half-year's unpaid invoices per grave, not just this one's: the
-        // list's "mark paid" covers them all, and is offered only where there
-        // is one.
-        var open = await _db
-            .Invoices.Where(i => i.GraveId != null && i.IsLatestRevision && i.PaidOn == null)
-            .GroupBy(i => i.GraveId!.Value)
-            .Select(g => new { GraveId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(row => row.GraveId, row => row.Count);
 
         var graves = await _db
             // the overview lists the graves the business bills; a cooperative
@@ -97,21 +86,8 @@ public class GraveInvoicingStatusController : ODataController
             .GroupBy(gr => gr.GraveId)
             .ToDictionary(g => g.Key, g => g.Select(gr => gr.Recipient).ToList());
 
-        var links = await GraveBilling.LinksByGraveAsync(_db);
-
-        // a grave is due when its term reaches this half-year and its links bill
-        // something in it; one that was invoiced for it anyway stays listed
         var value = graves
-            .Where(g =>
-                invoicedIds.Contains(g.Id)
-                || GraveBilling.IsDue(
-                    g.StartDate,
-                    g.EndDate,
-                    links.GetValueOrDefault(g.Id) ?? Array.Empty<BillableLink>(),
-                    year,
-                    half
-                )
-            )
+            .Where(g => GraveOverview.IsListed(facts, g.Id, g.StartDate, g.EndDate, year, half))
             .Select(g => new
             {
                 g.Id,
@@ -125,7 +101,7 @@ public class GraveInvoicingStatusController : ODataController
                 Invoiced = invoicedIds.Contains(g.Id),
                 InvoiceCount = payment.TryGetValue(g.Id, out var counts) ? counts.InvoiceCount : 0,
                 PaidCount = payment.TryGetValue(g.Id, out var paid) ? paid.PaidCount : 0,
-                OpenInvoiceCount = open.GetValueOrDefault(g.Id),
+                OpenInvoiceCount = facts.OpenInvoiceCounts.GetValueOrDefault(g.Id),
                 Recipients = recipients.GetValueOrDefault(g.Id) ?? [],
             });
 
