@@ -5,6 +5,21 @@ previous tag by `scripts/changelog-entry.sh` and written by the release
 workflow. Housekeeping commits — docs, tests, chores, CI, style, build — are
 left out, so this records what changed for someone using the application.
 
+## v3.9.0 — 2026-12-05
+
+### Features
+- **frontend**: name invoice numbers the grave search cannot place (502098d)
+- **frontend**: one search field for every grave on the grave page (80603f2)
+- **backend**: search every grave by its details and invoice numbers (1bbe97c)
+- **backend**: recognise invoice numbers in a search term (25e4751)
+
+### Fixes
+- search by prefixed invoice numbers and name unknown ones (d05292e)
+- **frontend**: focus the grave search after the mark-paid dialog has closed (65cb362)
+
+### Other changes
+- **backend**: share the grave overview's half-year rule (c6fb978)
+
 ## v3.8.0 — 2026-11-26
 
 ### Features
