@@ -29,8 +29,12 @@ jobs:
           dotnet-version: "11.0.x"
       - name: Build
         run: dotnet build backend/Invoicing.sln -c Release
+      # Run from backend/: its global.json opts dotnet test into Microsoft
+      # Testing Platform, which xunit.v3 4 needs (VSTest mode fails), and
+      # dotnet looks for global.json from the working directory upwards.
       - name: Test
-        run: dotnet test backend/Invoicing.sln -c Release --no-build
+        working-directory: backend
+        run: dotnet test Invoicing.sln -c Release --no-build
 
   # The quick checks share one runner. Each of them takes seconds, and every job
   # is billed rounded up to the next minute, so four jobs cost four minutes or
