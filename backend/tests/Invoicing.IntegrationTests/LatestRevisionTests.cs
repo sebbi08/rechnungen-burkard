@@ -259,6 +259,7 @@ public class LatestRevisionTests
             )
         );
         revised.EnsureSuccessStatusCode();
+        await BulkDownloadTests.MarkPaidAsync(host);
 
         var response = await client.PostAsync(
             "/odata/BulkDownloadDocuments",

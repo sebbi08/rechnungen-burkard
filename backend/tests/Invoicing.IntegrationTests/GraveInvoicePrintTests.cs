@@ -19,11 +19,12 @@ public class GraveInvoicePrintTests
     }
 
     [Fact]
-    public async Task A_half_years_print_holds_the_same_invoices_as_its_zip()
+    public async Task A_half_years_print_holds_the_invoices_its_zip_holds_once_all_are_paid()
     {
         using var host = new ApiTestHost();
         using var client = host.CreateClient();
         await BulkDownloadTests.SeedAsync(host, client, "B-1", "B-2");
+        await BulkDownloadTests.MarkPaidAsync(host);
 
         var zipResponse = await client.PostAsync(
             "/odata/BulkDownloadDocuments",

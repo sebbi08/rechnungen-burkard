@@ -47,7 +47,7 @@ public class BulkDownloadController : ODataController
             );
         }
 
-        // FR-045: the grave invoices of one half-year. Without both parts the
+        // FR-045: the paid grave invoices of one half-year. Without both parts the
         // filter used to be dropped, and a year alone downloaded every invoice
         // there is.
         if (request.Year is not { } year || request.Half is not (1 or 2))
@@ -65,8 +65,22 @@ public class BulkDownloadController : ODataController
         }
 
         var documents = await GraveInvoiceDocuments
-            .OfHalfYear(_db, year, request.Half.Value)
+            .PaidOfHalfYear(_db, year, request.Half.Value)
             .ToListAsync();
+
+        if (documents.Count == 0)
+        {
+            return BadRequest(
+                new
+                {
+                    error = new
+                    {
+                        code = "NoPaidGraveInvoices",
+                        message = "There are no paid grave invoices for this half-year.",
+                    },
+                }
+            );
+        }
 
         using var memory = new MemoryStream();
         using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
@@ -80,7 +94,7 @@ public class BulkDownloadController : ODataController
         }
 
         var bytes = memory.ToArray();
-        return File(bytes, "application/zip", "rechnungen.zip");
+        return File(bytes, "application/zip", $"bezahlte-rechnungen-{year}-{request.Half}.zip");
     }
 
     public sealed class BulkDownloadRequest

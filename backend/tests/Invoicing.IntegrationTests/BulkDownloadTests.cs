@@ -12,7 +12,7 @@ using Xunit;
 namespace Burkard.Invoicing.IntegrationTests;
 
 /// <summary>FR-045 – FR-047: the one bulk download there is, the normal
-/// documents of a half-year's grave invoices. Copies are downloaded one at a
+/// documents of a half-year's paid grave invoices. Copies are downloaded one at a
 /// time, never in bulk.</summary>
 public class BulkDownloadTests
 {
@@ -108,8 +108,77 @@ public class BulkDownloadTests
         created.EnsureSuccessStatusCode();
     }
 
+    /// <summary>Marks the grave invoices that are the latest revision and match
+    /// <paramref name="which"/> (all of them when null) as paid. Seeds straight
+    /// into the database: test seeding is no write path of the application.</summary>
+    internal static async Task MarkPaidAsync(ApiTestHost host, Func<Invoice, bool>? which = null)
+    {
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var invoices = await db
+            .Invoices.Where(i => i.GraveId != null && i.IsLatestRevision)
+            .ToListAsync();
+        foreach (var invoice in invoices.Where(i => which?.Invoke(i) ?? true))
+        {
+            invoice.PaidOn = new DateOnly(2026, 12, 1);
+        }
+        await db.SaveChangesAsync();
+    }
+
     [Fact]
-    public async Task A_half_years_download_holds_its_grave_invoices_and_nothing_else()
+    public async Task Only_paid_invoices_go_into_the_zip()
+    {
+        using var host = new ApiTestHost();
+        using var client = host.CreateClient();
+        await SeedAsync(host, client, "B-1", "B-2");
+        long paidGraveId;
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            paidGraveId = (await db.Graves.SingleAsync(g => g.GraveNumber == "B-1")).Id;
+        }
+        await MarkPaidAsync(host, i => i.GraveId == paidGraveId && i.PeriodHalf == 2);
+
+        var response = await client.PostAsync(
+            "/odata/BulkDownloadDocuments",
+            ODataJson.Body(
+                new
+                {
+                    kind = "Normal",
+                    year = 2026,
+                    half = 2,
+                }
+            )
+        );
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/zip", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(
+            "bezahlte-rechnungen-2026-2.zip",
+            response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+        );
+
+        using var scope2 = host.Services.CreateScope();
+        var db2 = scope2.ServiceProvider.GetRequiredService<AppDbContext>();
+        var expected = await db2
+            .Documents.Where(d =>
+                d.Kind == DocumentKind.Normal
+                && d.Invoice!.GraveId == paidGraveId
+                && d.Invoice.PeriodYear == 2026
+                && d.Invoice.PeriodHalf == 2
+            )
+            .Select(d => d.FileName)
+            .ToListAsync();
+        Assert.Single(expected);
+
+        using var zip = new ZipArchive(
+            await response.Content.ReadAsStreamAsync(),
+            ZipArchiveMode.Read
+        );
+        Assert.Equal(expected, zip.Entries.Select(e => e.Name).ToList());
+    }
+
+    [Fact]
+    public async Task A_half_year_with_nothing_paid_is_refused()
     {
         using var host = new ApiTestHost();
         using var client = host.CreateClient();
@@ -126,26 +195,13 @@ public class BulkDownloadTests
                 }
             )
         );
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/zip", response.Content.Headers.ContentType?.MediaType);
 
-        using var scope = host.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var expected = await db
-            .Documents.Where(d =>
-                d.Kind == DocumentKind.Normal
-                && d.Invoice!.PeriodYear == 2026
-                && d.Invoice.PeriodHalf == 2
-            )
-            .Select(d => d.FileName)
-            .ToListAsync();
-        Assert.Single(expected);
-
-        using var zip = new ZipArchive(
-            await response.Content.ReadAsStreamAsync(),
-            ZipArchiveMode.Read
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var json = await ODataJson.ReadAsync(response);
+        Assert.Equal(
+            "NoPaidGraveInvoices",
+            json.RootElement.GetProperty("error").GetProperty("code").GetString()
         );
-        Assert.Equal(expected, zip.Entries.Select(e => e.Name).ToList());
     }
 
     [Fact]

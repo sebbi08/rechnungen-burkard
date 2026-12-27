@@ -3,9 +3,10 @@ using Burkard.Invoicing.Domain.Entities;
 
 namespace Burkard.Invoicing.Api.Services;
 
-/// <summary>The stored documents of a half-year's grave invoices, as the bulk
-/// download hands them out and the print joins them: one place, so the ZIP and
-/// the printout cannot disagree.</summary>
+/// <summary>The stored documents of a half-year's grave invoices: the print
+/// joins all of them (<see cref="OfHalfYear"/>), the bulk download hands out
+/// the paid ones (<see cref="PaidOfHalfYear"/>), which are a filter on the
+/// same query, so the two cannot disagree about what a half-year holds.</summary>
 public static class GraveInvoiceDocuments
 {
     public static IQueryable<Document> OfHalfYear(AppDbContext db, int year, int half) =>
@@ -26,4 +27,7 @@ public static class GraveInvoiceDocuments
                 && d.Invoice.PeriodHalf == half
             )
             .OrderBy(d => d.FileName);
+
+    public static IQueryable<Document> PaidOfHalfYear(AppDbContext db, int year, int half) =>
+        OfHalfYear(db, year, half).Where(d => d.Invoice!.PaidOn != null);
 }

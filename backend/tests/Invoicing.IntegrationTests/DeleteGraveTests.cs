@@ -503,6 +503,7 @@ public class DeleteGraveTests
         var deleted = await SeedBillableAsync(host, "D-1", recipients: 1, price: 100m);
         var kept = await SeedBillableAsync(host, "D-2", recipients: 1, price: 100m);
         await GraveGenerationHelper.RunAsync(client, 2026, 1);
+        await BulkDownloadTests.MarkPaidAsync(host);
         await DeleteAsync(client, deleted);
 
         var response = await client.PostAsync(
