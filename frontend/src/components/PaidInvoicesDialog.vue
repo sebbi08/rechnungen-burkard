@@ -7,7 +7,7 @@ import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { bulkDownload } from "@/api/endpoints";
 import { ApiError } from "@/api/http";
-import { showMessage } from "@/composables/useMessage";
+import { messageState, showMessage } from "@/composables/useMessage";
 import { useErrorToast } from "@/composables/useErrorToast";
 import { downloadBlob } from "@/lib/download";
 import { halfYearText } from "@/lib/halfYear";
@@ -63,6 +63,7 @@ async function download(): Promise<void> {
   <Dialog
     v-model:visible="visible"
     modal
+    :close-on-escape="!messageState.visible"
     :header="t('paidInvoicesTitle')"
     :style="{ width: '22rem' }"
     :breakpoints="{ '640px': '100vw' }"

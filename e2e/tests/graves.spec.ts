@@ -2092,7 +2092,8 @@ test.describe("the half-year today falls in", () => {
       hasText: "Für H1 2001 gibt es keine bezahlten Grabrechnungen.",
     });
     await expect(nothing).toBeVisible();
-    await nothing.getByRole("button", { name: "OK" }).click();
+    // Escape dismisses the message only, not the dialog behind it
+    await page.keyboard.press("Escape");
     await expect(nothing).toHaveCount(0);
     await expect(paid).toBeVisible();
     await paid.getByRole("button", { name: "Abbrechen" }).click();
