@@ -1,8 +1,9 @@
 import { expect, type Page, type Request, test } from "@playwright/test";
-import { createRow, ensureRow } from "../seed";
+import { createRow, ensureRow, seedGrave } from "../seed";
 import { unique } from "../unique";
 import {
   confirmation,
+  discardEditor,
   dialog,
   drawer,
   fillNumber,
@@ -79,8 +80,10 @@ test("create an invoice with a mandatory price and open its document (Story 4, 8
   await expect(editor).toContainText("Summe ca.: 240,00 € netto, 256,80 € brutto");
   await saveEditor(editor);
 
-  // saving closes the editor and lists a row for this run's unique recipient
-  await expect(editor).toHaveCount(0);
+  // saving closes the editor and opens the new invoice's page; the list has a
+  // row for this run's unique recipient
+  await expect(page).toHaveURL(/\/invoices\/\d+$/);
+  await page.goto("/invoices");
   const row = invoiceRow(page, recipientName).first();
   await expect(row).toBeVisible();
 
@@ -278,7 +281,8 @@ test("create invoice with an on-the-fly recipient (Story 3.2)", async ({ page })
   await fillNumber(drawer(page).getByRole("spinbutton", { name: "Preis 1" }), "120");
   await saveEditor(drawer(page));
 
-  await expect(invoiceRow(page, quickName)).toBeVisible();
+  await expect(page).toHaveURL(/\/invoices\/\d+$/);
+  await expect(page.getByText(quickName).first()).toBeVisible();
 });
 
 test("editing an invoice creates a revision with -R1 number and badge (Story 9)", async ({
@@ -444,7 +448,8 @@ test("the second invoice goes to the recipient the reopened editor shows", async
   await pickRecipient(page, RECIPIENT, recipientName);
   await fillLine(page, itemNumber);
   await saveEditor(drawer(page));
-  await expect(invoiceRow(page, recipientName)).toBeVisible();
+  await expect(page).toHaveURL(/\/invoices\/\d+$/);
+  await page.goto("/invoices");
 
   // second invoice: the editor is reopened and saved without touching the
   // recipient field. *Which* recipient it shows is not this test's business —
@@ -493,7 +498,8 @@ test("the second invoice goes to the recipient the reopened editor shows", async
   await page.route(/\/odata\/CreateInvoice$/, (route) =>
     createInvoicePayload(route.request()).recipientId === ownId
       ? route.continue()
-      : route.fulfill({ status: 201, body: "" }),
+      : // the editor opens the invoice it is answered with; this one does not exist
+        route.fulfill({ status: 201, contentType: "application/json", body: '{"Id":0}' }),
   );
   const created = page.waitForRequest((request) => request.url().endsWith("/odata/CreateInvoice"));
   await saveEditor(drawer(page));
@@ -637,6 +643,9 @@ test("mark an invoice paid, filter by payment, and take it back (Story 4)", asyn
   await fillNumber(drawer(page).getByRole("spinbutton", { name: "Anzahl 1" }), "1");
   await fillNumber(drawer(page).getByRole("spinbutton", { name: "Preis 1" }), "50");
   await saveEditor(drawer(page));
+  // the new invoice opens on its page; back to the searched list
+  await expect(page).toHaveURL(/\/invoices\/\d+$/);
+  await page.goto(`/invoices?recipient=${encodeURIComponent(recipientName)}`);
 
   const row = invoiceRow(page, recipientName).first();
   await expect(row).toContainText("unbezahlt");
@@ -826,4 +835,175 @@ test("the Betrag column shows the gross total", async ({ page }) => {
 
   await page.goto(`/invoices/${invoice.RootId ?? invoice.Id}`);
   await expect(page.getByText(shown).first()).toBeVisible();
+});
+
+/**
+ * Seeds a recipient and an item that a grave of the test's own links: an item
+ * graves use, which an ordinary invoice warns about.
+ */
+async function seedGraveItem(page: Page): Promise<{ recipientName: string; itemNumber: string }> {
+  const run = unique();
+  const recipientName = `E2E Grabkunde ${run}`;
+  const itemNumber = `9002-${run}`;
+  await ensureRow(page, "/odata/VatRates", { Rate: 19 });
+  const item = await createRow(page, "/odata/InvoiceItems", {
+    Number: itemNumber,
+    Description: "Grabpflege ganzjährig",
+    VatRate: 19,
+    DefaultPrice: 100,
+  });
+  const recipient = await createRow(page, "/odata/Recipients", {
+    Name: recipientName,
+    Address: "Friedhofsweg 2\n12345 Musterstadt",
+  });
+  await seedGrave(page, {
+    graveNumber: `G-${run}`,
+    items: [{ itemId: item.Id }],
+    recipientIds: [recipient.Id],
+  });
+  return { recipientName, itemNumber };
+}
+
+const GRAVE_ITEM_WARNING = "wird für Gräber verwendet";
+
+test("a new invoice warns about an item graves use and hands the draft to a new grave", async ({
+  page,
+}) => {
+  const { recipientName, itemNumber } = await seedGraveItem(page);
+  await page.goto("/invoices");
+
+  await openNewInvoice(page);
+  await pickRecipient(page, RECIPIENT, recipientName);
+  const editor = drawer(page);
+  await expect(editor).not.toContainText(GRAVE_ITEM_WARNING);
+  await pickItem(page, 1, itemNumber);
+  await expect(editor).toContainText(GRAVE_ITEM_WARNING);
+  await expect(editor).toContainText(itemNumber);
+
+  await editor.getByRole("button", { name: "Stattdessen Grab anlegen" }).click();
+  // the invoice editor makes way for the grave editor, with the draft in it.
+  // Until it is gone, the invoice drawer shows the same name and item, so the
+  // grave drawer is told apart by its grave number field.
+  await expect(page.getByRole("button", { name: "Stattdessen Grab anlegen" })).toHaveCount(0);
+  const grave = drawer(page).filter({ has: page.locator("#graveNumber") });
+  await expect(grave).toBeVisible();
+  await expect(drawer(page)).toHaveCount(1);
+  await waitForOverlayOpen(page);
+  await expect(grave.locator(".p-drawer-title")).toHaveText("Grab anlegen");
+  await expect(grave).toContainText(recipientName);
+  await expect(grave.getByRole("combobox", { name: "Nummer 1" })).toContainText(itemNumber);
+  // nothing was saved: the draft has no invoice
+  await grave.getByRole("button", { name: "Abbrechen" }).click();
+  await confirmation(page).getByRole("button", { name: "Ja" }).click();
+  await expect(drawer(page)).toHaveCount(0);
+  await searchColumn(page, "Empfänger", recipientName);
+  await expect(invoiceRow(page, recipientName)).toHaveCount(0);
+});
+
+test("saving an invoice with a grave item asks first", async ({ page }) => {
+  const { recipientName, itemNumber } = await seedGraveItem(page);
+  await page.goto("/invoices");
+
+  await openNewInvoice(page);
+  await pickRecipient(page, RECIPIENT, recipientName);
+  await pickItem(page, 1, itemNumber);
+  const editor = drawer(page);
+  await expect(editor).toContainText(GRAVE_ITEM_WARNING);
+
+  await editor.getByRole("button", { name: "Speichern" }).click();
+  await expect(confirmation(page)).toContainText("nicht mehr löschen");
+  await confirmation(page).getByRole("button", { name: "Abbrechen" }).click();
+  // declined: the draft is still there, nothing was created
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(editor.getByRole("combobox", { name: "Nummer 1" })).toContainText(itemNumber);
+
+  await editor.getByRole("button", { name: "Speichern" }).click();
+  await confirmation(page).getByRole("button", { name: "Ja" }).click();
+  await expect(editor).toHaveCount(0, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/invoices\/\d+$/);
+  await expect(page.getByText(recipientName).first()).toBeVisible();
+});
+
+test("saving asks about a grave item even before the warning has loaded", async ({ page }) => {
+  const { recipientName, itemNumber } = await seedGraveItem(page);
+  // the answer whether graves use the item is slow to come
+  await page.route("**/odata/GraveItems**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.continue();
+  });
+  await page.goto("/invoices");
+
+  await openNewInvoice(page);
+  await pickRecipient(page, RECIPIENT, recipientName);
+  await pickItem(page, 1, itemNumber);
+  const editor = drawer(page);
+  await editor.getByRole("button", { name: "Speichern" }).click();
+  await expect(confirmation(page)).toContainText("nicht mehr löschen");
+  await confirmation(page).getByRole("button", { name: "Abbrechen" }).click();
+  await expect(editor.getByRole("combobox", { name: "Nummer 1" })).toContainText(itemNumber);
+  await discardEditor(page);
+  await searchColumn(page, "Empfänger", recipientName);
+  await expect(invoiceRow(page, recipientName)).toHaveCount(0);
+});
+
+test("Enter on the grave item question does not create the invoice", async ({ page }) => {
+  const { recipientName, itemNumber } = await seedGraveItem(page);
+  await page.goto("/invoices");
+
+  await openNewInvoice(page);
+  await pickRecipient(page, RECIPIENT, recipientName);
+  await pickItem(page, 1, itemNumber);
+  const editor = drawer(page);
+  await expect(editor).toContainText(GRAVE_ITEM_WARNING);
+  await editor.getByRole("button", { name: "Speichern" }).click();
+  const question = confirmation(page);
+  await expect(question).toContainText("nicht mehr löschen");
+  // a habitual second Enter lands on "Abbrechen", not on "Ja"
+  await expect(question.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(question).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  await discardEditor(page);
+  await searchColumn(page, "Empfänger", recipientName);
+  await expect(invoiceRow(page, recipientName)).toHaveCount(0);
+});
+
+test("an invoice with ordinary items neither warns nor asks", async ({ page }) => {
+  const { recipientName, itemNumber } = await seedMasterData(page);
+  await page.goto("/invoices");
+
+  await openNewInvoice(page);
+  await pickRecipient(page, RECIPIENT, recipientName);
+  await pickItem(page, 1, itemNumber);
+  const editor = drawer(page);
+  await fillNumber(editor.getByRole("spinbutton", { name: "Preis 1" }), "80");
+  await expect(editor).not.toContainText(GRAVE_ITEM_WARNING);
+  await saveEditor(editor);
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/invoices\/\d+$/);
+  await expect(page.getByText(recipientName).first()).toBeVisible();
+});
+
+test("the invoice list opens an empty grave editor", async ({ page }) => {
+  await page.goto("/invoices");
+  await page.getByRole("button", { name: "Grab anlegen" }).click();
+  await waitForOverlayOpen(page);
+  const grave = drawer(page);
+  await expect(grave).toContainText("Grab anlegen");
+  await expect(grave.locator("#graveNumber")).toHaveValue("");
+});
+
+test("a new invoice opens its detail page", async ({ page }) => {
+  const { recipientName, itemNumber } = await seedMasterData(page);
+  await page.goto("/invoices");
+
+  await openNewInvoice(page);
+  await pickRecipient(page, RECIPIENT, recipientName);
+  await pickItem(page, 1, itemNumber);
+  const editor = drawer(page);
+  await fillNumber(editor.getByRole("spinbutton", { name: "Preis 1" }), "50");
+  await saveEditor(editor);
+
+  await expect(page).toHaveURL(/\/invoices\/\d+$/);
+  await expect(page.getByText(recipientName).first()).toBeVisible();
 });

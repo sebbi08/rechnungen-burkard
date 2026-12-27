@@ -10,6 +10,7 @@ import ProgressSpinner from "primevue/progressspinner";
 import Select from "primevue/select";
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRouter } from "vue-router";
 import {
   type BillingCorrection,
   fetchGraveDetails,
@@ -25,6 +26,7 @@ import { useErrorToast } from "@/composables/useErrorToast";
 import { type PreviewInput, useGraveBillingPreview } from "@/composables/useGraveBillingPreview";
 import { billingTitle, MAX_RECIPIENTS, previewLines } from "@/lib/billing";
 import { parseIsoDate, toIsoMonth } from "@/lib/format";
+import type { GraveDraft } from "@/lib/graveDraft";
 import { type GravePositionName, OFFERED_GRAVE_POSITIONS } from "@/lib/gravePosition";
 import { type DraftLine, newLine, toLineInputs } from "@/lib/lines";
 import CorrectionsDialog, { type CorrectionRow } from "./CorrectionsDialog.vue";
@@ -42,6 +44,9 @@ const props = defineProps<{
    *  other kind, starting in `successorStart`. */
   successorOf?: GraveDetails | null;
   successorStart?: Date | null;
+  /** A new grave taking over an ordinary invoice's draft: its recipient and
+   *  lines are filled in, and count as typed. */
+  draft?: GraveDraft | null;
 }>();
 const visible = defineModel<boolean>("visible", { required: true });
 // The editor has closed (the user may have been asked to discard first) and
@@ -53,6 +58,7 @@ const { showError } = useErrorToast();
 const drawerFocus = useDrawerFocus();
 const formEl = ref<HTMLFormElement | null>(null);
 const queryClient = useQueryClient();
+const router = useRouter();
 
 const form = reactive({
   GraveNumber: "",
@@ -193,6 +199,12 @@ watch(visible, async (open) => {
       });
     }
     discard.markClean();
+    // after markClean: closing asks before it drops what the invoice held
+    const draft = props.draft;
+    if (draft && !predecessor) {
+      lines.value = draft.lines.map((line) => newLine(line));
+      recipients.value = draft.recipient ? [toGraveRecipient(draft.recipient)] : [];
+    }
     return;
   }
   loading.value = true;
@@ -443,8 +455,9 @@ async function handOver(month: Date): Promise<void> {
 }
 
 async function persist(corrections: BillingCorrection[]): Promise<void> {
+  let savedId: number;
   try {
-    await saveGrave({
+    savedId = await saveGrave({
       graveId: props.graveId,
       graveNumber: form.GraveNumber,
       fieldNumber: form.FieldNumber,
@@ -479,6 +492,11 @@ async function persist(corrections: BillingCorrection[]): Promise<void> {
   }
   await queryClient.invalidateQueries();
   visible.value = false;
+  // a new grave, a successor too, is opened on its page, among the graves of
+  // its kind; a change to a grave stays where it was made
+  if (props.graveId == null) {
+    await router.push(form.IsCooperative ? `/cooperative-graves/${savedId}` : `/graves/${savedId}`);
+  }
 }
 </script>
 

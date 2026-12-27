@@ -91,6 +91,9 @@ test("create a quote and open its PDF", async ({ page }) => {
   await fillNumber(editor.getByRole("spinbutton", { name: "Anzahl 1" }), "2");
   await fillNumber(editor.getByRole("spinbutton", { name: "Preis 1" }), "120");
   await saveEditor(editor);
+  // the new quote opens on its page; the list has its row
+  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  await page.goto("/quotes");
 
   const row = quoteRow(page, recipientName).first();
   await expect(row).toBeVisible();
@@ -369,4 +372,21 @@ test("deleting from the detail page returns to the list", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Angebote");
   const left = await (await page.request.get(`/odata/Quotes?$filter=RootId eq ${id}`)).json();
   expect(left.value).toHaveLength(0);
+});
+
+test("a new quote opens its detail page", async ({ page }) => {
+  const { recipientName, itemNumber } = await seedMasterData(page);
+  await page.goto("/quotes");
+
+  await page.getByRole("button", { name: "Neues Angebot" }).click();
+  await waitForOverlayOpen(page);
+  const editor = drawer(page);
+  await expect(page.locator(`#${RECIPIENT}`)).not.toHaveText("Empfänger wählen");
+  await pickRecipient(page, RECIPIENT, recipientName);
+  await pickItem(page, 1, itemNumber);
+  await fillNumber(editor.getByRole("spinbutton", { name: "Preis 1" }), "50");
+  await saveEditor(editor);
+
+  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  await expect(page.getByText(recipientName).first()).toBeVisible();
 });

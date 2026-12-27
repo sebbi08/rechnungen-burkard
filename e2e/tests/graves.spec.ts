@@ -528,7 +528,8 @@ test("an item without a default price needs an explicit price (Story 6)", async 
   // entering the price in the editor makes the same grave saveable
   await fillNumber(editor.getByRole("spinbutton", { name: "Preis 1" }), "40");
   await saveEditor(editor);
-  await expect(page.getByRole("table")).toContainText(graveNumber);
+  // saved, the new grave opens on its page
+  await expect(page.getByRole("heading", { level: 1, name: graveNumber })).toBeVisible();
 
   const graves = await (
     await page.request.get(`/odata/Graves?$filter=GraveNumber eq '${graveNumber}'&$select=Id`)
@@ -1418,9 +1419,9 @@ test("a grave whose prices do not divide is saved with confirmed corrections", a
   await confirm.getByRole("button", { name: "Mit Anpassungen speichern" }).click();
   await expect(editor).toHaveCount(0);
 
-  // searched for: a page holds ten graves, and other tests' sort before this one
-  await searchGraves(page, marker);
-  await expect(page.getByRole("table")).toContainText(marker);
+  // saved, the new grave opens on its page
+  await expect(page).toHaveURL(/\/graves\/\d+$/);
+  await expect(page.getByRole("heading", { level: 1, name: marker })).toBeVisible();
 });
 
 test("the grave editor previews a prorated start and a seasonal item", async ({ page }) => {
@@ -1786,6 +1787,9 @@ test("a grave lies in a cemetery, which the overview shows and searches", async 
   await pickItem(page, 1, graveNumber);
   await addRecipient(page, editor, recipientName);
   await saveEditor(editor);
+  // the new grave opens on its page; back to the overview
+  await expect(page).toHaveURL(/\/graves\/\d+$/);
+  await page.goto("/graves");
 
   // the list pages by ten in grave-number order, and other tests' graves sort
   // before this one
@@ -2464,4 +2468,46 @@ test("the grave editor asks before it drops what was typed", async ({ page }) =>
   await editor.getByRole("button", { name: "Abbrechen" }).click();
   await confirmation(page).getByRole("button", { name: "Ja" }).click();
   await expect(editor).toHaveCount(0);
+});
+
+test("a new grave opens its detail page", async ({ page }) => {
+  const run = unique();
+  const itemNumber = `8004-${run}`;
+  const recipientName = `Neugrab ${run}`;
+  const graveNumber = `NG-${run}`;
+  await ensureRow(page, "/odata/VatRates", { Rate: 7 });
+  await createRow(page, "/odata/InvoiceItems", {
+    Number: itemNumber,
+    Description: "Pflege",
+    VatRate: 7,
+    DefaultPrice: 50,
+  });
+  await createRow(page, "/odata/Recipients", { Name: recipientName, Address: "Nebenweg 4" });
+
+  await page.goto("/graves");
+  const editor = await startNewGrave(page, graveNumber);
+  await editor.getByRole("button", { name: "Zeile hinzufügen" }).click();
+  await pickItem(page, 1, itemNumber);
+  await addRecipient(page, editor, recipientName);
+  await saveEditor(editor);
+
+  const graves = await (
+    await page.request.get(`/odata/Graves?$filter=GraveNumber eq '${graveNumber}'&$select=Id`)
+  ).json();
+  await expect(page).toHaveURL(new RegExp(`/graves/${graves.value[0].Id}$`));
+  await expect(page.getByText(graveNumber).first()).toBeVisible();
+});
+
+test("a new cooperative grave opens its page among the cooperative graves", async ({ page }) => {
+  const marker = `NCG-${unique()}`;
+  await page.goto("/graves");
+  const editor = await startNewGrave(page, marker);
+  await editor.getByLabel("Genossenschaftsgrab").check();
+  await editor.getByLabel("Vertragsnummer").fill("V-1");
+  await saveEditor(editor);
+
+  const graves = await (
+    await page.request.get(`/odata/Graves?$filter=GraveNumber eq '${marker}'&$select=Id`)
+  ).json();
+  await expect(page).toHaveURL(new RegExp(`/cooperative-graves/${graves.value[0].Id}$`));
 });

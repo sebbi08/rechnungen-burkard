@@ -48,11 +48,11 @@ test("a line ticked as VAT-included bills the price that was entered", async ({ 
     response.url().endsWith("/odata/CreateInvoice"),
   );
   await saveEditor(editor);
-  const { InvoiceNumber } = await (await created).json();
+  const { Id } = await (await created).json();
 
-  // the invoices list shows no totals, only the invoice detail page does — open
-  // it from the row of the invoice this test just created, found by its number
-  await page.getByRole("button", { name: `Details: ${InvoiceNumber}` }).click();
+  // the invoices list shows no totals, only the invoice detail page does, and
+  // saving opens it
+  await expect(page).toHaveURL(new RegExp(`/invoices/${Id}$`));
 
   // 75,00 gross in, exactly 75,00 out
   await expect(page.locator("dl")).toContainText("Gesamt75,00 €");

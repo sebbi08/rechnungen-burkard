@@ -174,6 +174,9 @@ test("a new cooperative grave starts with the box ticked", async ({ page }) => {
   await fillDate(page, editor.getByLabel("Beginn"), "01/2026");
   await editor.getByLabel("Vertragsnummer").fill("V-1");
   await saveEditor(editor);
+  // it opens on its page, among the cooperative graves; the list has its row
+  await expect(page).toHaveURL(/\/cooperative-graves\/\d+$/);
+  await page.goto("/cooperative-graves");
 
   await searchColumn(page, "Grabnummer", marker);
   await expect(page.locator("tbody tr")).toHaveCount(1);
