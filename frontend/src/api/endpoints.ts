@@ -7,7 +7,7 @@ import type { GravePositionName } from "@/lib/gravePosition";
 import type { IncreaseRow } from "@/lib/priceIncrease";
 import type { QuarterName } from "@/lib/quarter";
 import { type InvoiceLine, type Job, JobStatus, type QuoteLine } from "./generated";
-import { ApiError, getBlob, getJson, isTransient, postJson, request } from "./http";
+import { ApiError, getBlob, getJson, isTransient, postJson, postRaw, request } from "./http";
 import { odata } from "./odata";
 
 // ---- invoices -------------------------------------------------------------
@@ -102,11 +102,7 @@ export async function bulkDownload(
   half: number,
 ): Promise<{ blob: Blob; fileName: string }> {
   return readDownload(
-    await request("/odata/BulkDownloadDocuments", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind, year, half }),
-    }),
+    await postRaw("/odata/BulkDownloadDocuments", { kind, year, half }),
     "bezahlte-rechnungen.zip",
   );
 }

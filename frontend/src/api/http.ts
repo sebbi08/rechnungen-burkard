@@ -87,6 +87,7 @@ export async function getBlob(url: string): Promise<Blob> {
   return (await request(url)).blob();
 }
 
-export async function postBlob(url: string, payload: unknown): Promise<Blob> {
-  return (await request(url, jsonInit(payload))).blob();
+/** POSTs JSON and answers the raw response, for a download. */
+export function postRaw(url: string, payload: unknown): Promise<Response> {
+  return request(url, jsonInit(payload));
 }
