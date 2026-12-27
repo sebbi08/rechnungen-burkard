@@ -7,7 +7,7 @@ import type { GravePositionName } from "@/lib/gravePosition";
 import type { IncreaseRow } from "@/lib/priceIncrease";
 import type { QuarterName } from "@/lib/quarter";
 import { type InvoiceLine, type Job, JobStatus, type QuoteLine } from "./generated";
-import { ApiError, getBlob, getJson, isTransient, postBlob, postJson, request } from "./http";
+import { ApiError, getBlob, getJson, isTransient, postJson, request } from "./http";
 import { odata } from "./odata";
 
 // ---- invoices -------------------------------------------------------------
@@ -95,9 +95,20 @@ export function documentUrl(documentId: number): string {
   return `/odata/Documents(${documentId})/$value`;
 }
 
-/** The latest-revision Normal PDFs of a half-year's grave invoices, as a ZIP. */
-export function bulkDownload(kind: DocumentKindName, year: number, half: number): Promise<Blob> {
-  return postBlob("/odata/BulkDownloadDocuments", { kind, year, half });
+/** The latest-revision Normal PDFs of a half-year's paid grave invoices, as a ZIP. */
+export async function bulkDownload(
+  kind: DocumentKindName,
+  year: number,
+  half: number,
+): Promise<{ blob: Blob; fileName: string }> {
+  return readDownload(
+    await request("/odata/BulkDownloadDocuments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, year, half }),
+    }),
+    "bezahlte-rechnungen.zip",
+  );
 }
 
 // ---- quotes ---------------------------------------------------------------

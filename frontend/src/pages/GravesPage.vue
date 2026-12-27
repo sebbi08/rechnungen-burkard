@@ -16,7 +16,6 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink, useRouter } from "vue-router";
 import {
-  bulkDownload,
   graveInvoicesPdfUrl,
   fetchGraveStatus,
   generateGraveInvoices,
@@ -33,6 +32,7 @@ import { type Job, JobStatus } from "@/api/generated";
 import ColumnFilterCell from "@/components/ColumnFilterCell.vue";
 import ColumnFilterSheet from "@/components/ColumnFilterSheet.vue";
 import GenerateDialog from "@/components/GenerateDialog.vue";
+import PaidInvoicesDialog from "@/components/PaidInvoicesDialog.vue";
 import GraveEditor from "@/components/GraveEditor.vue";
 import GraveMarkPaidDialog from "@/components/GraveMarkPaidDialog.vue";
 import GraveRecipientsCell from "@/components/GraveRecipientsCell.vue";
@@ -43,7 +43,7 @@ import { useErrorToast } from "@/composables/useErrorToast";
 import { useGraveMarkPaid } from "@/composables/useGraveMarkPaid";
 import { showMessage } from "@/composables/useMessage";
 import { usePageReport } from "@/composables/usePageReport";
-import { downloadBlob, openPdf } from "@/lib/download";
+import { openPdf } from "@/lib/download";
 import { forgetJob, rememberedJob, rememberJob } from "@/lib/followedJob";
 import { formatDeletedDate, formatInvoiceNumber, formatMonth, type Translate } from "@/lib/format";
 import { generationSummary } from "@/lib/generation";
@@ -306,33 +306,14 @@ function matchedInvoiceText(invoice: MatchedInvoice): string {
   });
 }
 
-const zipping = ref(false);
-async function downloadZip(): Promise<void> {
-  // the server answers an empty archive, which was saved without a word
-  if (status.data.value && !status.data.value.some((row) => row.InvoiceCount > 0)) {
-    showMessage(
-      t("bulkGraveInvoices"),
-      t("bulkNothingToDownload", [halfYearText(period.value[0], period.value[1])]),
-      "info",
-    );
-    return;
-  }
-  zipping.value = true;
-  try {
-    downloadBlob(await bulkDownload("Normal", period.value[0], period.value[1]), "rechnungen.zip");
-  } catch (error) {
-    showError(error);
-  } finally {
-    zipping.value = false;
-  }
-}
+const paidOpen = ref(false);
 
 const printing = ref(false);
 async function printAll(): Promise<void> {
-  // as for the ZIP: say so, rather than open a tab only to be refused
+  // say so, rather than open a tab only to be refused
   if (status.data.value && !status.data.value.some((row) => row.InvoiceCount > 0)) {
     showMessage(
-      t("bulkGraveInvoices"),
+      t("printGraveInvoices"),
       t("bulkNothingToPrint", [halfYearText(period.value[0], period.value[1])]),
       "info",
     );
@@ -429,8 +410,7 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
         icon="pi pi-download"
         severity="secondary"
         outlined
-        :loading="zipping"
-        @click="downloadZip"
+        @click="paidOpen = true"
       />
       <Button
         :label="t('printGraveInvoices')"
@@ -727,6 +707,11 @@ async function openSuccessor(grave: GraveDetails, month: Date): Promise<void> {
     </template>
   </Card>
 
+  <PaidInvoicesDialog
+    v-model:visible="paidOpen"
+    :initial-year="period[0]"
+    :initial-half="period[1]"
+  />
   <GenerateDialog
     v-model:visible="generateOpen"
     :initial-year="period[0]"
