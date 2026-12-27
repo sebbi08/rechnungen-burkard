@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
 
 const routes: RouteRecordRaw[] = [
-  { path: "/", redirect: "/invoices" },
+  { path: "/", redirect: "/graves" },
   {
     path: "/settings",
     meta: { titleKey: "menuSettings" },
@@ -95,7 +95,7 @@ const routes: RouteRecordRaw[] = [
     component: () => import("@/pages/ListsPage.vue"),
   },
   // pages: add new routes above this line
-  { path: "/:pathMatch(.*)*", redirect: "/invoices" },
+  { path: "/:pathMatch(.*)*", redirect: "/graves" },
 ];
 
 export const router = createRouter({ history: createWebHistory(), routes });

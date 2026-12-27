@@ -14,12 +14,12 @@ const sections = [
   { label: "Einstellungen", path: "/settings" },
 ];
 
-test("the start page is the invoice list and the navigation reaches every section", async ({
+test("the start page is the grave overview and the navigation reaches every section", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page).toHaveURL(/\/invoices$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Rechnungen" })).toBeVisible();
+  await expect(page).toHaveURL(/\/graves$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Gräber" })).toBeVisible();
 
   const nav = page.getByRole("navigation", { name: "Navigation" });
   for (const section of sections) {
@@ -37,14 +37,14 @@ test.describe("a browser that prefers English", () => {
 
   test("still gets the German UI", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Rechnungen" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Gräber" })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "de");
   });
 });
 
 test("an unknown path leads to the start page", async ({ page }) => {
   await page.goto("/gibt-es-nicht");
-  await expect(page).toHaveURL(/\/invoices$/);
+  await expect(page).toHaveURL(/\/graves$/);
 });
 
 test("a detail page keeps its section marked and leads back through its breadcrumb", async ({

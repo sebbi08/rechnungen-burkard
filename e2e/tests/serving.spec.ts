@@ -14,7 +14,7 @@ test("the app starts and leaves no request unanswered", async ({ page }) => {
   });
 
   await page.goto("/");
-  await expect(page).toHaveURL(/\/invoices$/);
+  await expect(page).toHaveURL(/\/graves$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.waitForLoadState("networkidle");
 

@@ -103,7 +103,7 @@ function openEditor(invoice: Invoice | null): void {
 }
 
 // A grave, new from scratch or from an invoice draft that was meant to be one:
-// a new grave customer is often first entered here, on the start page.
+// a new grave customer is often first entered here.
 const graveEditorOpen = ref(false);
 const graveDraft = ref<GraveDraft | null>(null);
 async function openGraveEditor(draft: GraveDraft | null): Promise<void> {
