@@ -296,15 +296,15 @@ that copy results.
 A user browses the invoices that are not tied to a grave in a list that can be
 searched by column, one row per invoice chain, finding them by invoice number,
 recipient, date, or total. Grave invoices are browsed through their grave instead; from the grave
-overview, a user bulk-downloads the normal documents of a selected half-year's
-grave invoices.
+overview, a user bulk-downloads the normal documents of the paid grave invoices
+of a half-year chosen in a dialog.
 
 **Why this priority**: These conveniences build on the core flows and improve
 day-to-day efficiency.
 
 **Independent Test**: Can be fully tested by searching the invoice overview in
 each of its four text columns, then selecting a half-year on the grave overview and
-bulk-downloading its normal invoices.
+bulk-downloading its paid normal invoices.
 
 **Acceptance Scenarios**:
 
@@ -314,9 +314,11 @@ bulk-downloading its normal invoices.
 2. **Given** the user fills the search of a column of the invoice overview,
    **When** they enter an invoice number, a recipient's name or address, a date,
    or a total, **Then** only matching invoices are listed.
-3. **Given** a half-year is selected on the grave overview, **When** the user
-   triggers the bulk download, **Then** the normal documents of that half-year's
-   grave invoices are downloaded, with no copies included.
+3. **Given** some grave invoices of a half-year are paid, **When** the user
+   triggers the bulk download on the grave overview and chooses that half-year
+   in the dialog, **Then** the normal documents of that half-year's paid grave
+   invoices are downloaded, with no copies and no unpaid invoices included.
+   **Given** none is paid, **Then** the page says so and the dialog stays open.
 4. **Given** a half-year is selected on the grave overview, **When** the user
    prints its invoices, **Then** one PDF of that half-year's normal grave
    documents, the same as the bulk download's and in its order, opens in a new
@@ -1041,12 +1043,17 @@ it holds.
 **Downloads**
 
 - **FR-045**: Users MUST be able to bulk-download the normal documents of the
-  grave invoices of a selected half-year, leaving out the invoices of deleted
-  graves (FR-018e).
-- **FR-045a**: Users MUST be able to print the documents of FR-045 from the
-  grave overview as one PDF that opens in a new browser tab: the stored
-  documents unchanged, one after the other in the bulk download's order, with no
-  blank pages between them. The API MUST serve it as inline `application/pdf`
+  paid grave invoices of a half-year as a ZIP, leaving out the invoices of
+  deleted graves (FR-018e). The grave overview MUST offer it as the button
+  "Bezahlte Rechnungen (ZIP)", which opens a dialog to choose the year and the
+  half; the dialog starts at the overview's half-year. The archive MUST be
+  named `bezahlte-rechnungen-2027-1.zip`. A half-year with no paid grave
+  invoice MUST be refused with the code `NoPaidGraveInvoices`, which the page
+  reports while the dialog stays open.
+- **FR-045a**: Users MUST be able to print all grave invoices of the selected
+  half-year from the grave overview as one PDF that opens in a new browser tab:
+  the stored normal documents unchanged, one after the other ordered by file
+  name, with no blank pages between them. The API MUST serve it as inline `application/pdf`
   named `Grabrechnungen-2027-1.pdf` from `GET odata/GraveInvoicesPdf?year=&half=`.
   A missing or invalid year or half MUST be refused with the code
   `InvalidHalfYear`, a half-year without documents with `NoGraveInvoices`.
