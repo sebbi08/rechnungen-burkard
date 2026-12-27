@@ -142,6 +142,9 @@ watch(visible, async (open) => {
   const current = ++opening;
   if (open) {
     drawerFocus.remember();
+    // a draft still waiting for the last opening's drawer to go belongs to that
+    // opening: handed over on this one's close, it would open a grave unasked
+    graveDraft = null;
   }
   if (!open) {
     loading.value = false;
