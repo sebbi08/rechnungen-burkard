@@ -9,7 +9,11 @@
   "prCreation": "not-pending",
   "lockFileMaintenance": { "enabled": false },
   "nuget": {
-    "lockFileMaintenance": { "enabled": true }
+    "lockFileMaintenance": {
+      "enabled": true,
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "automerge": false
+    }
   },
   "packageRules": [
     {
