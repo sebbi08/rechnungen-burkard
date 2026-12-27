@@ -3,6 +3,7 @@ import { createRow, ensureRow, seedGrave } from "../seed";
 import { unique } from "../unique";
 import {
   confirmation,
+  discardEditor,
   dialog,
   drawer,
   fillNumber,
@@ -872,11 +873,15 @@ test("a new invoice warns about an item graves use and hands the draft to a new 
   await expect(editor).toContainText(itemNumber);
 
   await editor.getByRole("button", { name: "Stattdessen Grab anlegen" }).click();
-  // the invoice editor makes way for the grave editor, with the draft in it
+  // the invoice editor makes way for the grave editor, with the draft in it.
+  // Until it is gone, the invoice drawer shows the same name and item, so the
+  // grave drawer is told apart by its grave number field.
+  await expect(page.getByRole("button", { name: "Stattdessen Grab anlegen" })).toHaveCount(0);
+  const grave = drawer(page).filter({ has: page.locator("#graveNumber") });
+  await expect(grave).toBeVisible();
   await expect(drawer(page)).toHaveCount(1);
   await waitForOverlayOpen(page);
-  const grave = drawer(page);
-  await expect(grave).toContainText("Grab anlegen");
+  await expect(grave.locator(".p-drawer-title")).toHaveText("Grab anlegen");
   await expect(grave).toContainText(recipientName);
   await expect(grave.getByRole("combobox", { name: "Nummer 1" })).toContainText(itemNumber);
   // nothing was saved: the draft has no invoice
@@ -909,6 +914,50 @@ test("saving an invoice with a grave item asks first", async ({ page }) => {
   await expect(editor).toHaveCount(0, { timeout: 30_000 });
   await searchColumn(page, "Empfänger", recipientName);
   await expect(invoiceRow(page, recipientName)).toHaveCount(1);
+});
+
+test("saving asks about a grave item even before the warning has loaded", async ({ page }) => {
+  const { recipientName, itemNumber } = await seedGraveItem(page);
+  // the answer whether graves use the item is slow to come
+  await page.route("**/odata/GraveItems**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.continue();
+  });
+  await page.goto("/invoices");
+
+  await openNewInvoice(page);
+  await pickRecipient(page, RECIPIENT, recipientName);
+  await pickItem(page, 1, itemNumber);
+  const editor = drawer(page);
+  await editor.getByRole("button", { name: "Speichern" }).click();
+  await expect(confirmation(page)).toContainText("nicht mehr löschen");
+  await confirmation(page).getByRole("button", { name: "Abbrechen" }).click();
+  await expect(editor.getByRole("combobox", { name: "Nummer 1" })).toContainText(itemNumber);
+  await discardEditor(page);
+  await searchColumn(page, "Empfänger", recipientName);
+  await expect(invoiceRow(page, recipientName)).toHaveCount(0);
+});
+
+test("Enter on the grave item question does not create the invoice", async ({ page }) => {
+  const { recipientName, itemNumber } = await seedGraveItem(page);
+  await page.goto("/invoices");
+
+  await openNewInvoice(page);
+  await pickRecipient(page, RECIPIENT, recipientName);
+  await pickItem(page, 1, itemNumber);
+  const editor = drawer(page);
+  await expect(editor).toContainText(GRAVE_ITEM_WARNING);
+  await editor.getByRole("button", { name: "Speichern" }).click();
+  const question = confirmation(page);
+  await expect(question).toContainText("nicht mehr löschen");
+  // a habitual second Enter lands on "Abbrechen", not on "Ja"
+  await expect(question.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(question).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  await discardEditor(page);
+  await searchColumn(page, "Empfänger", recipientName);
+  await expect(invoiceRow(page, recipientName)).toHaveCount(0);
 });
 
 test("an invoice with ordinary items neither warns nor asks", async ({ page }) => {

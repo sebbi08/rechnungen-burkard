@@ -26,7 +26,7 @@ import { useConfirmAsync } from "@/composables/useConfirmAsync";
 import { useDiscardGuard } from "@/composables/useDiscardGuard";
 import { useDrawerFocus } from "@/composables/useDrawerFocus";
 import { useErrorToast } from "@/composables/useErrorToast";
-import { useGraveItems } from "@/composables/useGraveItems";
+import { graveLinkedItemQuery, useGraveItems } from "@/composables/useGraveItems";
 import { type GraveDraft, toGraveDraft } from "@/lib/graveDraft";
 import { type DraftLine, newLine, toLineInputs } from "@/lib/lines";
 import { priceFieldValue } from "@/lib/money";
@@ -87,13 +87,30 @@ const pickedItemIds = computed(() =>
     : [],
 );
 const linkedItems = useGraveItems(pickedItemIds);
+const itemName = (item: { Number: string; Description: string }): string =>
+  `${item.Number} ${item.Description}`.trim();
 const graveItemNames = computed(() =>
   pickedItemIds.value.flatMap((id) => {
     const item = linkedItems.value.get(id);
-    return item ? [`${item.Number} ${item.Description}`.trim()] : [];
+    return item ? [itemName(item)] : [];
   }),
 );
 const confirm = useConfirmAsync();
+let confirming = false;
+
+/** Asks before an invoice for items graves use is created. It does not go by
+ *  the warning, which may not have loaded yet: it waits for the answers, and a
+ *  failed one stops the save rather than letting it through unasked. */
+async function confirmedGraveItems(): Promise<boolean> {
+  const items = await Promise.all(
+    pickedItemIds.value.map((id) => queryClient.fetchQuery(graveLinkedItemQuery(id))),
+  );
+  const names = items.flatMap((item) => (item ? [itemName(item)] : []));
+  return (
+    names.length === 0 ||
+    confirm(t("confirmGraveItemInvoice", names.length), { defaultFocus: "reject" })
+  );
+}
 // The draft handed to a new grave, sent once the drawer has gone: the grave
 // editor opening over it would lose its focus to the button this one returns to.
 let graveDraft: GraveDraft | null = null;
@@ -203,11 +220,20 @@ async function save(): Promise<void> {
   }
   const recipient = recipientId.value;
   const intro = introText.value;
-  if (
-    graveItemNames.value.length > 0 &&
-    !(await confirm(t("confirmGraveItemInvoice", graveItemNames.value.length)))
-  ) {
+  // a second Save while the question is on its way asks no second time
+  if (confirming) {
     return;
+  }
+  confirming = true;
+  try {
+    if (!(await confirmedGraveItems())) {
+      return;
+    }
+  } catch (error) {
+    showError(error);
+    return;
+  } finally {
+    confirming = false;
   }
   try {
     // The refetch runs under the overlay too: a drawer left open while the lists
