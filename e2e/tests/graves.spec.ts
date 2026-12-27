@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { withGenerationLock } from "../generation-lock";
 import {
@@ -2033,7 +2034,7 @@ test.describe("the half-year today falls in", () => {
     page,
   }) => {
     const marker = `GL-${unique()}`;
-    await seedGrave(page, marker, [`Liste ${marker}`]);
+    const { graveId } = await seedGrave(page, marker, [`Liste ${marker}`]);
 
     await page.goto("/graves");
     // the list pages by ten, and other tests' graves sort before this one
@@ -2056,10 +2057,11 @@ test.describe("the half-year today falls in", () => {
     await page.getByRole("link", { name: marker, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: marker })).toBeVisible();
 
-    // the mass download hands back a ZIP of the half-year the overview shows —
-    // once there is something in it: with no invoice for that half-year the page
-    // says so instead of saving an empty archive. This test's own grave is the
-    // one it can count on, so it invoices it.
+    // the mass download hands back a ZIP of the half-year's paid invoices, chosen
+    // in a dialog that starts at the half-year the overview shows. With none paid
+    // in the chosen half-year the page says so instead of saving an empty
+    // archive. This test's own grave is the one it can count on, so it invoices
+    // it and marks its invoices paid.
     await generateFor(page, CURRENT_YEAR, CURRENT_HALF);
     await page.goto("/graves");
 
@@ -2071,10 +2073,74 @@ test.describe("the half-year today falls in", () => {
     await filterColumn(page, "Status", "offen");
     await expect(page.getByRole("table")).toContainText("Keine Daten");
 
+    const openPaidInvoices = async (): Promise<Locator> => {
+      await page.getByRole("button", { name: "Bezahlte Rechnungen (ZIP)" }).click();
+      await waitForOverlayOpen(page);
+      return dialog(page, "Bezahlte Rechnungen herunterladen").filter({
+        has: page.locator("#paidInvoicesYear"),
+      });
+    };
+
+    // a half-year no test invoices has nothing paid: the message names it and the
+    // dialog stays open
+    let paid = await openPaidInvoices();
+    await expect(paid.locator("#paidInvoicesYear")).toHaveValue(String(CURRENT_YEAR));
+    await fillYear(page, paid.locator("#paidInvoicesYear"), "2001");
+    await halfButton(paid, 1).click();
+    await paid.getByRole("button", { name: "Herunterladen" }).click();
+    const nothing = dialog(page, "Bezahlte Rechnungen herunterladen").filter({
+      hasText: "Für H1 2001 gibt es keine bezahlten Grabrechnungen.",
+    });
+    await expect(nothing).toBeVisible();
+    await nothing.getByRole("button", { name: "OK" }).click();
+    await expect(nothing).toHaveCount(0);
+    await expect(paid).toBeVisible();
+    await paid.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(paid).toHaveCount(0);
+
+    // invoiced but unpaid is not enough; once the grave's invoices are paid the
+    // dialog, opened again at the current half-year, hands back the archive
+    const invoices = await (
+      await page.request.get(
+        `/odata/Invoices?$filter=GraveId eq ${graveId} and PeriodYear eq ${CURRENT_YEAR}` +
+          ` and PeriodHalf eq ${CURRENT_HALF} and IsLatestRevision eq true&$orderby=Id`,
+      )
+    ).json();
+    const invoiceIds = (invoices.value as { Id: number }[]).map((invoice) => invoice.Id);
+    expect(invoiceIds).not.toHaveLength(0);
+    const fileNames: string[] = [];
+    for (const invoiceId of invoiceIds) {
+      const marked = await page.request.post("/odata/SetInvoicePaid", {
+        data: { invoiceId, paid: true },
+      });
+      expect(marked.ok()).toBe(true);
+      const documents = await (
+        await page.request.get(`/odata/Invoices(${invoiceId})/Documents?$select=FileName,Kind`)
+      ).json();
+      fileNames.push(
+        ...(documents.value as { FileName: string; Kind: string }[])
+          .filter((document) => document.Kind === "Normal")
+          .map((document) => document.FileName),
+      );
+    }
+    expect(fileNames).not.toHaveLength(0);
+
+    paid = await openPaidInvoices();
+    // every opening starts from the overview's half-year again
+    await expect(paid.locator("#paidInvoicesYear")).toHaveValue(String(CURRENT_YEAR));
     const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Rechnungen (ZIP)" }).click();
+    await paid.getByRole("button", { name: "Herunterladen" }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe("rechnungen.zip");
+    expect(download.suggestedFilename()).toBe(
+      `bezahlte-rechnungen-${CURRENT_YEAR}-${CURRENT_HALF}.zip`,
+    );
+    await expect(paid).toHaveCount(0);
+    const archive = await readFile((await download.path()) as string);
+    // a ZIP stores the entry names uncompressed; other tests' paid invoices may be
+    // in the archive too, so it is containment that counts
+    for (const fileName of fileNames) {
+      expect(archive.includes(Buffer.from(fileName))).toBe(true);
+    }
 
     // printing opens the same invoices as one PDF in a new tab; what the tab
     // renders is up to the browser — a headless one has no PDF viewer — so the

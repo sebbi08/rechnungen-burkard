@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createRow, ensureRow, seedGrave } from "../seed";
 import { unique } from "../unique";
 
-// A navigation bar lists the sections, the invoice list is the start page, and
+// A navigation bar lists the sections, the grave overview is the start page, and
 // a detail page leads back through its breadcrumb.
 
 const sections = [
