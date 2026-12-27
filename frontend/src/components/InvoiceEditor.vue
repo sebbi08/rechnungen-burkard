@@ -2,6 +2,7 @@
 import { useQueryClient } from "@tanstack/vue-query";
 import Button from "primevue/button";
 import Drawer from "primevue/drawer";
+import Message from "primevue/message";
 import ProgressSpinner from "primevue/progressspinner";
 import Textarea from "primevue/textarea";
 import { computed, ref, watch } from "vue";
@@ -21,9 +22,12 @@ import type { Recipient } from "@/api/generated";
 import { ApiError } from "@/api/http";
 import { loadItemVatRates } from "@/api/queries";
 import { useBlocking } from "@/composables/useBlocking";
+import { useConfirmAsync } from "@/composables/useConfirmAsync";
 import { useDiscardGuard } from "@/composables/useDiscardGuard";
 import { useDrawerFocus } from "@/composables/useDrawerFocus";
 import { useErrorToast } from "@/composables/useErrorToast";
+import { useGraveItems } from "@/composables/useGraveItems";
+import { type GraveDraft, toGraveDraft } from "@/lib/graveDraft";
 import { type DraftLine, newLine, toLineInputs } from "@/lib/lines";
 import { priceFieldValue } from "@/lib/money";
 import LineEditor from "./LineEditor.vue";
@@ -40,6 +44,8 @@ const props = withDefaults(
   { kind: "invoice" },
 );
 const visible = defineModel<boolean>("visible", { required: true });
+// The editor has closed, its draft given up for a new grave the host opens.
+const emit = defineEmits<{ createGrave: [draft: GraveDraft] }>();
 
 const { t } = useI18n();
 const title = computed(() =>
@@ -71,6 +77,44 @@ const discard = useDiscardGuard(visible, () => ({
     comment,
   })),
 }));
+// A new ordinary invoice for items graves use was most likely meant to be a
+// grave: it is billed every half-year, and an invoice once created can no
+// longer be deleted. Quotes and revisions are left alone.
+const checksGraveItems = computed(() => props.kind === "invoice" && !props.target);
+const pickedItemIds = computed(() =>
+  checksGraveItems.value
+    ? [...new Set(lines.value.flatMap((line) => (line.itemId == null ? [] : [line.itemId])))]
+    : [],
+);
+const linkedItems = useGraveItems(pickedItemIds);
+const graveItemNames = computed(() =>
+  pickedItemIds.value.flatMap((id) => {
+    const item = linkedItems.value.get(id);
+    return item ? [`${item.Number} ${item.Description}`.trim()] : [];
+  }),
+);
+const confirm = useConfirmAsync();
+// The draft handed to a new grave, sent once the drawer has gone: the grave
+// editor opening over it would lose its focus to the button this one returns to.
+let graveDraft: GraveDraft | null = null;
+
+function createGraveInstead(): void {
+  const recipient = pickedRecipient.value?.Id === recipientId.value ? pickedRecipient.value : null;
+  graveDraft = toGraveDraft(recipient, lines.value);
+  // nothing is lost: the grave editor takes the draft over
+  discard.markClean();
+  visible.value = false;
+}
+
+function afterHide(): void {
+  drawerFocus.restore();
+  const draft = graveDraft;
+  graveDraft = null;
+  if (draft) {
+    emit("createGrave", draft);
+  }
+}
+
 // Which opening a load belongs to: lines that arrive after the drawer was
 // closed, or reopened for another invoice or a new one, are dropped (GraveEditor).
 let opening = 0;
@@ -159,6 +203,12 @@ async function save(): Promise<void> {
   }
   const recipient = recipientId.value;
   const intro = introText.value;
+  if (
+    graveItemNames.value.length > 0 &&
+    !(await confirm(t("confirmGraveItemInvoice", graveItemNames.value.length)))
+  ) {
+    return;
+  }
   try {
     // The refetch runs under the overlay too: a drawer left open while the lists
     // reload, with the busy guard already released, takes a second Save and
@@ -192,7 +242,7 @@ async function save(): Promise<void> {
     :aria-label="title"
     :style="{ width: 'min(100vw, 60rem)' }"
     @after-show="drawerFocus.focusFirst(formEl)"
-    @after-hide="drawerFocus.restore()"
+    @after-hide="afterHide"
     @update:visible="discard.onVisibleChange"
     @keydown.capture="drawerFocus.onKeydown($event, discard.requestClose)"
   >
@@ -225,6 +275,21 @@ async function save(): Promise<void> {
       </div>
       <div class="flex flex-col gap-2">
         <span class="font-medium">{{ t("menuItems") }}</span>
+        <Message v-if="graveItemNames.length > 0" severity="warn">
+          <div class="flex flex-col items-start gap-2">
+            <span>{{
+              t("graveItemWarning", { items: graveItemNames.join(", ") }, graveItemNames.length)
+            }}</span>
+            <Button
+              :label="t('createGraveInstead')"
+              icon="pi pi-plus"
+              severity="warn"
+              outlined
+              size="small"
+              @click="createGraveInstead"
+            />
+          </div>
+        </Message>
         <LineEditor v-model="lines" ordinary />
       </div>
     </form>

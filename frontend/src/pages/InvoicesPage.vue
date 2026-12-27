@@ -5,18 +5,20 @@ import Card from "primevue/card";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
 import Tag from "primevue/tag";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Invoice } from "@/api/generated";
 import { odata } from "@/api/odata";
 import ColumnFilterCell from "@/components/ColumnFilterCell.vue";
 import ColumnFilterSheet from "@/components/ColumnFilterSheet.vue";
+import GraveEditor from "@/components/GraveEditor.vue";
 import InvoiceEditor from "@/components/InvoiceEditor.vue";
 import InvoiceRowActions from "@/components/InvoiceRowActions.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import PaidStatusTag from "@/components/PaidStatusTag.vue";
 import { type ColumnFilterField, useColumnFilters } from "@/composables/useColumnFilters";
 import { usePageReport } from "@/composables/usePageReport";
+import type { GraveDraft } from "@/lib/graveDraft";
 import { formatAmount, formatDate, formatInvoiceNumber, formatRevisionBadge } from "@/lib/format";
 import { lastPageStart, PAGE_SIZE, PAGINATOR_TEMPLATE } from "@/lib/paging";
 
@@ -99,11 +101,29 @@ function openEditor(invoice: Invoice | null): void {
   editorTarget.value = invoice ? { id: invoice.Id, recipientId: invoice.RecipientId } : null;
   editorOpen.value = true;
 }
+
+// A grave, new from scratch or from an invoice draft that was meant to be one:
+// a new grave customer is often first entered here, on the start page.
+const graveEditorOpen = ref(false);
+const graveDraft = ref<GraveDraft | null>(null);
+async function openGraveEditor(draft: GraveDraft | null): Promise<void> {
+  graveDraft.value = draft;
+  // the editor fills itself as it opens, from the draft set just now
+  await nextTick();
+  graveEditorOpen.value = true;
+}
 </script>
 
 <template>
   <PageHeader :title="t('menuInvoices')">
     <template #actions>
+      <Button
+        :label="t('createGrave')"
+        icon="pi pi-plus"
+        severity="secondary"
+        outlined
+        @click="openGraveEditor(null)"
+      />
       <Button :label="t('createInvoice')" icon="pi pi-plus" @click="openEditor(null)" />
     </template>
   </PageHeader>
@@ -219,5 +239,10 @@ function openEditor(invoice: Invoice | null): void {
     </template>
   </Card>
 
-  <InvoiceEditor v-model:visible="editorOpen" :target="editorTarget" />
+  <InvoiceEditor
+    v-model:visible="editorOpen"
+    :target="editorTarget"
+    @create-grave="openGraveEditor"
+  />
+  <GraveEditor v-model:visible="graveEditorOpen" :grave-id="null" :draft="graveDraft" />
 </template>

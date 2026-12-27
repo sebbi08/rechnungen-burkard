@@ -25,6 +25,7 @@ import { useErrorToast } from "@/composables/useErrorToast";
 import { type PreviewInput, useGraveBillingPreview } from "@/composables/useGraveBillingPreview";
 import { billingTitle, MAX_RECIPIENTS, previewLines } from "@/lib/billing";
 import { parseIsoDate, toIsoMonth } from "@/lib/format";
+import type { GraveDraft } from "@/lib/graveDraft";
 import { type GravePositionName, OFFERED_GRAVE_POSITIONS } from "@/lib/gravePosition";
 import { type DraftLine, newLine, toLineInputs } from "@/lib/lines";
 import CorrectionsDialog, { type CorrectionRow } from "./CorrectionsDialog.vue";
@@ -42,6 +43,9 @@ const props = defineProps<{
    *  other kind, starting in `successorStart`. */
   successorOf?: GraveDetails | null;
   successorStart?: Date | null;
+  /** A new grave taking over an ordinary invoice's draft: its recipient and
+   *  lines are filled in, and count as typed. */
+  draft?: GraveDraft | null;
 }>();
 const visible = defineModel<boolean>("visible", { required: true });
 // The editor has closed (the user may have been asked to discard first) and
@@ -193,6 +197,12 @@ watch(visible, async (open) => {
       });
     }
     discard.markClean();
+    // after markClean: closing asks before it drops what the invoice held
+    const draft = props.draft;
+    if (draft && !predecessor) {
+      lines.value = draft.lines.map((line) => newLine(line));
+      recipients.value = draft.recipient ? [toGraveRecipient(draft.recipient)] : [];
+    }
     return;
   }
   loading.value = true;
