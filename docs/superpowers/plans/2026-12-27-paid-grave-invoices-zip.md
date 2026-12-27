@@ -38,11 +38,13 @@ vue-i18n; Playwright.
 ### Task 1: Backend — only paid invoices in the ZIP
 
 **Files:**
+
 - Modify: `backend/src/Invoicing.Api/Services/GraveInvoiceDocuments.cs` (wherever the class lives)
 - Modify: `backend/src/Invoicing.Api/OData/Controllers/BulkDownloadController.cs`
 - Test: `backend/tests/Invoicing.IntegrationTests/BulkDownloadTests.cs`, `GraveInvoicePrintTests.cs`, `LatestRevisionTests.cs`, `DeleteGraveTests.cs`
 
 **Interfaces:**
+
 - Produces: `GraveInvoiceDocuments.PaidOfHalfYear(AppDbContext db, int year, int half) : IQueryable<Document>`; test helper `BulkDownloadTests.MarkPaidAsync(ApiTestHost host, Func<Invoice, bool>? which = null) : Task` that sets `PaidOn = 2026-12-01` on latest-revision invoices matching `which` (all grave invoices when null), through `host.Services.CreateScope()`.
 
 - [ ] **Step 1: Tests.** In `BulkDownloadTests`:
@@ -59,10 +61,12 @@ vue-i18n; Playwright.
 ### Task 2: Frontend — dialog and button
 
 **Files:**
+
 - Create: `frontend/src/components/PaidInvoicesDialog.vue`
 - Modify: `frontend/src/pages/GravesPage.vue`, `frontend/src/api/endpoints.ts`, `frontend/src/i18n/de.json`
 
 **Interfaces:**
+
 - Consumes: Task 1's endpoint and error code.
 - Produces: `bulkDownload(kind, year, half): Promise<{ blob: Blob; fileName: string }>` via the existing `readDownload` (fallback `bezahlte-rechnungen.zip`); `PaidInvoicesDialog` props `{ initialYear: number; initialHalf: number }`, `v-model:visible`, no emits — it downloads itself.
 
@@ -75,6 +79,7 @@ vue-i18n; Playwright.
 ### Task 3: Start page
 
 **Files:**
+
 - Modify: `frontend/src/router.ts`, `frontend/src/pages/InvoicesPage.vue` (comment at "on the start page"), `e2e/tests/app.spec.ts`, `e2e/tests/serving.spec.ts`
 
 - [ ] **Step 1: Tests.** `app.spec.ts`: rename to `the start page is the grave overview and ...`, expect `/\/graves$/` and heading `Gräber`; English-locale test expects heading `Gräber`; unknown path expects `/\/graves$/`. `serving.spec.ts`: expect `/\/graves$/`.
@@ -85,6 +90,7 @@ vue-i18n; Playwright.
 ### Task 4: E2E for the dialog, and the spec
 
 **Files:**
+
 - Modify: `e2e/tests/graves.spec.ts` (the bulk block near line 2054), `docs/spec.md` (User Story 9, FR-045, FR-045a)
 
 - [ ] **Step 1: E2E.** In the existing test: after generating, open the dialog with `Bezahlte Rechnungen (ZIP)`, `waitForOverlayOpen`, set year 2001 / H1 (no test invoices there), click `Herunterladen`, expect the info message `Für 1. Halbjahr 2001 gibt es keine bezahlten Grabrechnungen.` (use `halfYearText`'s real output) and the dialog still open; close the message. Then mark the test grave's invoice paid via `POST /odata/SetInvoicePaid`, reopen the dialog (preset = current half-year), download, expect `bezahlte-rechnungen-${CURRENT_YEAR}-${CURRENT_HALF}.zip` and that the archive's bytes contain the invoice's PDF file name (ZIP central directory names are stored uncompressed). Update the comment above it.

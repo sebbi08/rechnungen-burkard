@@ -318,11 +318,12 @@ bulk-downloading its paid normal invoices.
    triggers the bulk download on the grave overview and chooses that half-year
    in the dialog, **Then** the normal documents of that half-year's paid grave
    invoices are downloaded, with no copies and no unpaid invoices included.
-   **Given** none is paid, **Then** the page says so and the dialog stays open.
-4. **Given** a half-year is selected on the grave overview, **When** the user
-   prints its invoices, **Then** one PDF of that half-year's normal grave
-   documents, the same as the bulk download's and in its order, opens in a new
-   browser tab.
+4. **Given** none of a half-year's grave invoices is paid, **When** the user
+   chooses that half-year in the bulk download dialog, **Then** the page says
+   so and the dialog stays open.
+5. **Given** a half-year is selected on the grave overview, **When** the user
+   prints its invoices, **Then** one PDF of all of that half-year's normal
+   grave documents, ordered by file name, opens in a new browser tab.
 
 ---
 
@@ -957,6 +958,8 @@ it holds.
   back to it through its breadcrumb. Each panel MUST fold away and open again
   from its heading, keeping its search; the browser remembers which panels are
   folded.
+- **FR-024c**: The app MUST open on the grave overview: the root path `/` and
+  every unknown path lead there.
 - **FR-029**: Users MUST be able to select a half-year to view graves invoiced in
   past or future half-years.
 - **FR-029a**: The grave overview MUST show each grave's cemetery, as it shows
@@ -1051,7 +1054,8 @@ it holds.
   invoice MUST be refused with the code `NoPaidGraveInvoices`, which the page
   reports while the dialog stays open.
 - **FR-045a**: Users MUST be able to print all grave invoices of the selected
-  half-year from the grave overview as one PDF that opens in a new browser tab:
+  half-year, latest revisions only and leaving out the invoices of deleted graves
+  (FR-018e), from the grave overview as one PDF that opens in a new browser tab:
   the stored normal documents unchanged, one after the other ordered by file
   name, with no blank pages between them. The API MUST serve it as inline `application/pdf`
   named `Grabrechnungen-2027-1.pdf` from `GET odata/GraveInvoicesPdf?year=&half=`.
@@ -1579,7 +1583,7 @@ it holds.
   a grave no correction can fix cannot be saved.
 - **SC-005**: A user can locate a specific grave by number or recipient name within
   30 seconds.
-- **SC-006**: A bulk download of N normal grave invoices for a half-year yields
+- **SC-006**: A bulk download of N paid normal grave invoices for a half-year yields
   exactly N documents, never a copy and never a superseded revision.
 - **SC-007**: Changing a recipient's name or address never alters previously
   generated invoices (100% immutability of historical invoices).
