@@ -259,7 +259,17 @@ public class LatestRevisionTests
             )
         );
         revised.EnsureSuccessStatusCode();
-        await BulkDownloadTests.MarkPaidAsync(host);
+        // every revision is paid, the superseded one too, so only IsLatestRevision
+        // keeps it out of the archive
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var invoice in await db.Invoices.Where(i => i.GraveId != null).ToListAsync())
+            {
+                invoice.PaidOn = new DateOnly(2026, 12, 1);
+            }
+            await db.SaveChangesAsync();
+        }
 
         var response = await client.PostAsync(
             "/odata/BulkDownloadDocuments",

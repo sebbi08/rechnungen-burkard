@@ -9,7 +9,8 @@ using Xunit;
 namespace Burkard.Invoicing.IntegrationTests;
 
 /// <summary>FR-045a: the grave invoices of a half-year as one PDF to print —
-/// the same documents as the bulk download, in its order, served for display.</summary>
+/// all of the half-year's grave invoices, ordered by file name, served for display
+/// (the bulk download's ZIP is the paid subset of them).</summary>
 public class GraveInvoicePrintTests
 {
     private static async Task<string?> ErrorCodeAsync(HttpResponseMessage response)
