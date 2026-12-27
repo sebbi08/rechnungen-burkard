@@ -10,6 +10,7 @@ import ProgressSpinner from "primevue/progressspinner";
 import Select from "primevue/select";
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRouter } from "vue-router";
 import {
   type BillingCorrection,
   fetchGraveDetails,
@@ -57,6 +58,7 @@ const { showError } = useErrorToast();
 const drawerFocus = useDrawerFocus();
 const formEl = ref<HTMLFormElement | null>(null);
 const queryClient = useQueryClient();
+const router = useRouter();
 
 const form = reactive({
   GraveNumber: "",
@@ -453,8 +455,9 @@ async function handOver(month: Date): Promise<void> {
 }
 
 async function persist(corrections: BillingCorrection[]): Promise<void> {
+  let savedId: number;
   try {
-    await saveGrave({
+    savedId = await saveGrave({
       graveId: props.graveId,
       graveNumber: form.GraveNumber,
       fieldNumber: form.FieldNumber,
@@ -489,6 +492,11 @@ async function persist(corrections: BillingCorrection[]): Promise<void> {
   }
   await queryClient.invalidateQueries();
   visible.value = false;
+  // a new grave, a successor too, is opened on its page, among the graves of
+  // its kind; a change to a grave stays where it was made
+  if (props.graveId == null) {
+    await router.push(form.IsCooperative ? `/cooperative-graves/${savedId}` : `/graves/${savedId}`);
+  }
 }
 </script>
 

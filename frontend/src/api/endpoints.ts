@@ -21,12 +21,18 @@ export interface InvoiceLineInput {
   comment?: string;
 }
 
+/** Creates the invoice and answers its id, which is also its root id. */
 export async function createInvoice(
   recipientId: number,
   introText: string,
   lines: InvoiceLineInput[],
-): Promise<void> {
-  await postJson("/odata/CreateInvoice", { recipientId, introText, lines });
+): Promise<number> {
+  const invoice = await postJson<{ Id: number }>("/odata/CreateInvoice", {
+    recipientId,
+    introText,
+    lines,
+  });
+  return Number(invoice.Id);
 }
 
 export async function createRevision(
@@ -96,12 +102,18 @@ export function bulkDownload(kind: DocumentKindName, year: number, half: number)
 
 // ---- quotes ---------------------------------------------------------------
 
+/** Creates the quote and answers its id, which is also its root id. */
 export async function createQuote(
   recipientId: number,
   introText: string,
   lines: InvoiceLineInput[],
-): Promise<void> {
-  await postJson("/odata/CreateQuote", { recipientId, introText, lines });
+): Promise<number> {
+  const quote = await postJson<{ Id: number }>("/odata/CreateQuote", {
+    recipientId,
+    introText,
+    lines,
+  });
+  return Number(quote.Id);
 }
 
 /** A new version of the quote; any row id of its chain addresses it. */

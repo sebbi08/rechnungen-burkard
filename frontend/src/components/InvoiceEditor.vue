@@ -7,6 +7,7 @@ import ProgressSpinner from "primevue/progressspinner";
 import Textarea from "primevue/textarea";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRouter } from "vue-router";
 import {
   createInvoice,
   createQuote,
@@ -58,6 +59,7 @@ const drawerFocus = useDrawerFocus();
 const formEl = ref<HTMLFormElement | null>(null);
 const { run } = useBlocking();
 const queryClient = useQueryClient();
+const router = useRouter();
 
 const recipientId = ref<number | null>(null);
 const pickedRecipient = ref<Recipient | null>(null);
@@ -240,19 +242,27 @@ async function save(): Promise<void> {
     // reload, with the busy guard already released, takes a second Save and
     // creates the invoice twice.
     const quote = props.kind === "quote";
-    await run(t(quote ? "quoteRunning" : "invoiceRunning"), async () => {
+    // a new one is opened on its page; a revision stays where it was made
+    const created = await run(t(quote ? "quoteRunning" : "invoiceRunning"), async () => {
+      let id: number | null = null;
       if (quote) {
-        await (target
-          ? createQuoteRevision(target.id, recipient, intro, inputs)
-          : createQuote(recipient, intro, inputs));
+        if (target) {
+          await createQuoteRevision(target.id, recipient, intro, inputs);
+        } else {
+          id = await createQuote(recipient, intro, inputs);
+        }
+      } else if (target) {
+        await createRevision(target.id, recipient, intro, inputs);
       } else {
-        await (target
-          ? createRevision(target.id, recipient, intro, inputs)
-          : createInvoice(recipient, intro, inputs));
+        id = await createInvoice(recipient, intro, inputs);
       }
       await queryClient.invalidateQueries();
+      return id;
     });
     visible.value = false;
+    if (created != null) {
+      await router.push(quote ? `/quotes/${created}` : `/invoices/${created}`);
+    }
   } catch (error) {
     showError(error);
   }
