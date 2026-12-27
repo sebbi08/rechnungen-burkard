@@ -1485,6 +1485,26 @@ it holds.
   declare what it changes; a change that nothing declared MUST fail in
   development and testing, and be recorded as an unattributed entry in production
   rather than block the user's work.
+- **FR-114**: The editor for a new ordinary invoice MUST warn when a line uses an
+  item that at least one grave links (a deleted grave included), naming those
+  items, since such work is billed through a grave every half-year. The warning
+  MUST offer "Stattdessen Grab anlegen", which closes the invoice editor without
+  asking and opens the editor for a new grave with the invoice's recipient and
+  every line that has an item, by count and, where it was entered net, price; a
+  price entered VAT-included MUST be left out, so the item's default applies.
+  That grave editor MUST ask before discarding what it was handed. Quotes and
+  revisions MUST NOT warn.
+- **FR-115**: Saving a new ordinary invoice with such an item MUST ask first,
+  saying that the invoice gets a number and can no longer be deleted, with the
+  focus on Cancel. The question MUST NOT depend on the warning having loaded: the
+  save MUST wait for whether graves use the items, and an answer that fails MUST
+  stop the save with the error.
+- **FR-116**: The invoice list MUST offer "Grab anlegen" beside "Rechnung
+  erstellen".
+- **FR-117**: Saving a new invoice, quote or grave (a successor from a hand-over
+  included) MUST open its detail page: a cooperative grave's among the
+  cooperative graves, any other grave's among the graves. Saving a revision or a
+  change to a grave MUST stay where it was made.
 
 ### Key Entities _(include if feature involves data)_
 
