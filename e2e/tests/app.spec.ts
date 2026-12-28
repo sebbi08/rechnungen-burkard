@@ -6,8 +6,8 @@ import { unique } from "../unique";
 // a detail page leads back through its breadcrumb.
 
 const sections = [
-  { label: "Rechnungen", path: "/invoices" },
   { label: "Gräber", path: "/graves" },
+  { label: "Rechnungen", path: "/invoices" },
   { label: "Leistungen", path: "/items" },
   { label: "Empfänger", path: "/recipients" },
   { label: "Import/Export", path: "/import-export" },
@@ -40,6 +40,25 @@ test.describe("a browser that prefers English", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Gräber" })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "de");
   });
+});
+
+test("the navigation leads with the graves, then invoices, quotes and cooperative graves", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const links = page.getByRole("navigation", { name: "Navigation" }).getByRole("link");
+  await expect(links).toHaveText([
+    "Gräber",
+    "Rechnungen",
+    "Angebote",
+    "Genossenschaftsgräber",
+    "Inaktive Gräber",
+    "Listen",
+    "Leistungen",
+    "Empfänger",
+    "Import/Export",
+    "Einstellungen",
+  ]);
 });
 
 test("an unknown path leads to the start page", async ({ page }) => {

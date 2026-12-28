@@ -7,9 +7,10 @@ const { t } = useI18n();
 const route = useRoute();
 
 const links = computed(() => [
+  // the start page leads the list (FR-024c)
+  { to: "/graves", label: t("menuGraves"), icon: "pi pi-home" },
   { to: "/invoices", label: t("menuInvoices"), icon: "pi pi-file" },
   { to: "/quotes", label: t("menuQuotes"), icon: "pi pi-file-edit" },
-  { to: "/graves", label: t("menuGraves"), icon: "pi pi-home" },
   { to: "/cooperative-graves", label: t("menuCooperativeGraves"), icon: "pi pi-home" },
   { to: "/inactive-graves", label: t("menuInactiveGraves"), icon: "pi pi-history" },
   { to: "/lists", label: t("menuLists"), icon: "pi pi-list" },

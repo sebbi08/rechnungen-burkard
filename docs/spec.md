@@ -959,7 +959,9 @@ it holds.
   from its heading, keeping its search; the browser remembers which panels are
   folded.
 - **FR-024c**: The app MUST open on the grave overview: the root path `/` and
-  every unknown path lead there.
+  every unknown path lead there. The navigation MUST list "Gräber" first, then
+  "Rechnungen", "Angebote" and "Genossenschaftsgräber", followed by the other
+  sections.
 - **FR-029**: Users MUST be able to select a half-year to view graves invoiced in
   past or future half-years.
 - **FR-029a**: The grave overview MUST show each grave's cemetery, as it shows
